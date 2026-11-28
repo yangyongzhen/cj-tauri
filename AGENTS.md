@@ -414,6 +414,13 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
   `TlsException: Can not load openssl library or function CRYPTO_get_ex_new_index.`）。
   打包用 `scripts/pack-win.sh`（已覆盖这两个），别手工抄 DLL 清单（实测 2026-10-06：`examples/movie`
   的便携包第一版就是这么挂的）。
+- **静态链 GCC-LTO 编译的 C 静态库：链接成功是假象，运行期一调即挂死**（2026-11-28 实测，dds-inspector 单文件）：
+  CycloneDDS 的 `libddsc.a` 成员只有 `__gnu_lto_slim` 中间码，`ld.lld` 读不了 GIMPLE IR——链接期不报错，
+  运行期一调 `dds_create_participant` 就 1 核空转、不开端口。判据是 `nm`：LTO 库成员里没有真符号
+  （只有 U 引用与 `__gnu_lto_slim`）。落法：**先让 gcc 完成 LTO 编译再交 ld.lld**——
+  `gcc -O2 -r -nostdlib -Wl,--whole-archive libddsc.a -Wl,--no-whole-archive ddscwrap.c`
+  产出纯机器码 relocatable `.o`（`nm` 里符号全为 `T`，未定义符号只剩系统库），把它当链接输入给 ld.lld，
+  单文件 exe 导入表只剩系统 DLL（issue #17，实测仓库 dds-inspector v0.2.0）。
 - **静态库里的资源对象不会被链接器取出来：`.rsrc` 节消失、体积也不涨**（2026-10-21 实测，cjnote 单文件）：
   `pack_assets.o`（windres 产出的资源对象）没有任何符号被引用，`ar rcs` 进 `libcjtbridge.a` 之后
   链接器按需提取、根本不会碰它——产物照旧 `build success`、`objdump -h` 里连 `.rsrc` 一节都没有，

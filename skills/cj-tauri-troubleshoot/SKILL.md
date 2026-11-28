@@ -28,6 +28,7 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | lambda 编译不过「无法捕获可变局部变量」 | lambda 不能捕获 `var` 局部变量；用容器带出（`let seen = ArrayList<String>()` 再 `add`） |
 | FFI 调用报 count 参数错 | `CPointer` 调用要**具名传参** `count=` |
 | `ld.lld: undefined symbol: cjTauri:cj_bridge_*` | 子包（单测）调不了框架的 `foreign func`；在框架包内包一层可跨包函数 |
+| 静态链 GCC-LTO 编译的 C 静态库（如 CycloneDDS `libddsc.a`）：**链接成功是假象**，运行期一调即 1 核空转、不开端口 | ld.lld 读不了 GIMPLE IR，链进去的是中间码桩。先用 `gcc -O2 -r -nostdlib -Wl,--whole-archive libddsc.a -Wl,--no-whole-archive wrapper.c` 重编成**纯机器码** relocatable `.o`（`nm` 里符号全为 `T`），再把这个 `.o` 当链接输入给 ld.lld（issue #17，dds-inspector v0.2.0 实测） |
 | `undefined reference to cjTauri.plugins.<插件>:…` | **先 `cjpm clean`**：增量缓存里的旧链接列表没带上新 import 的插件库，clean 后同一条构建即链上、`cjpm.toml` 一行不用改；别一上来就抄别的示例补 `-l` |
 | 运行期 `undefined symbol: stdx.net.tls:TlsException.ti`（或其它 `stdx.*:*.ti`），看着像链接错误 | **示例产物陈旧 + stdx 版本错配**：产物是旧 stdx 编的、运行时加载了新 stdx（实测 `TlsException` 在 1.0.5.1 有导出、1.2.0.1 已移除）。判据 `nm -D --defined-only <stdx>/dynamic/stdx/libstdx.net.tls.so \| grep -c TlsException` 两版各数一次。落法：换过 stdx 版本后示例必须 `cjpm clean` 重编——E2E 里「产物在就不重编」的省时闸门会把版本错配伪装成符号问题 |
 | Windows 单文件包双击「没反应」、窗口不出现，而构建一切正常 | **windows stdx 与 cjc 主次版本不配套**（混配能编能链、真机启动即崩），叠上 GUI 子系统双击时 stderr 无效 ⇒ 零日志、无从下手。判据：构建首行 `[winbuild] cjc 1.2.0 + windows stdx 1.2.0.1` 两边主次版本必须相同（`scripts/winbuild.sh` 已加守卫）；先打 `CJ_WINBUILD_CONSOLE=1` 的 console 版看现场，别先怀疑 WebView2 / 杀软 |

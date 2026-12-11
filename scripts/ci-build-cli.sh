@@ -23,7 +23,7 @@ fail() { echo "[ci-cli] 错误: $1" >&2; exit 1; }
 # linux 构建还需要 linux stdx：CI runner 是干净环境（实测 2.4.4 首跑，~/.cangjie/stdx 里
 # 只有 windows 包，找 linux static 层直接 fail）。AtomGit release 附件匿名可下且 URL 形状
 # 稳定（tag + 文件名，不像 cangjie-lang.cn 的 objectKey 随版本变），写死默认值、secret 可覆盖。
-: "${CANGJIE_STDX_LINUX_URL:=https://atomgit.com/Cangjie/cangjie_stdx/releases/download/v1.2.0.1/cangjie-stdx-linux-x64-1.2.0.1.zip}"
+: "${CANGJIE_STDX_LINUX_URL:=https://atomgit.com/Cangjie/cangjie_stdx/releases/download/v1.2.1.1/cangjie-stdx-linux-x64-1.2.1.1.zip}"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

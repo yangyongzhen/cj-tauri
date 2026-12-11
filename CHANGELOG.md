@@ -14,7 +14,8 @@
 ### Fixed
 - **预编译产物改用仓颉 SDK 1.2.1 构建**：1.2.0 打包的产物在部分 Windows 系统下崩溃，
   SDK 升级到 1.2.1 后重新构建发布（CI 的 `CANGJIE_SDK_URL` / `CANGJIE_STDX_URL`
-  secret 已切换到 1.2.1 对应直链）。
+  secret 已切换到 1.2.1 对应直链）。配套 stdx 升到 1.2.1.1，`ci-build-cli.sh` 的
+  linux stdx 默认值同步从 1.2.0.1 升级（SDK 与 stdx 必须同代）。
 
 ## [2.4.6] - 2026-11-16
 

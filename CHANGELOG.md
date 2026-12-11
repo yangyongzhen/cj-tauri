@@ -9,6 +9,13 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [2.4.7] - 2026-12-11
+
+### Fixed
+- **预编译产物改用仓颉 SDK 1.2.1 构建**：1.2.0 打包的产物在部分 Windows 系统下崩溃，
+  SDK 升级到 1.2.1 后重新构建发布（CI 的 `CANGJIE_SDK_URL` / `CANGJIE_STDX_URL`
+  secret 已切换到 1.2.1 对应直链）。
+
 ## [2.4.6] - 2026-11-16
 
 ### Fixed

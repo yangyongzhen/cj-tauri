@@ -1120,6 +1120,12 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
   见 D-018 第 8 条。SQLite 本身是 **public domain**（`sqlite.org/copyright.html`）：
   不随包分发就不产生附许可证的义务；一旦哪个示例在 Windows 上落地并随包分发 `sqlite3.dll`，
   本条要补上它的来源、版本与许可证位置。
+  **官网生态案例截图（2026-12-18 登记）**：`website/assets/screenshots/dds-inspector-*.png`
+  取自 `https://gitcode.com/qq8864/dds-inspector` 的 `docs/images/04-ui-topics.png` /
+  `05-ui-multi-topic.png`（该仓 `LICENSE` 为 Apache-2.0，裁掉窗口外黑边后使用）；
+  `website/assets/screenshots/hanzi-game-*.jpg` 取自 `https://gitcode.com/qq8864/hanzi-game`
+  的 `.verify/`（仓库未见独立 LICENSE 文件，按同作者生态项目截图引用，来源见 `website/README.md`；
+  缩到 1200 宽转 JPEG）。更新时重取并保持以上来源说明。
 - 仓库根保持 5 个标准文件：`README.md`（必须含运行截图）/ `LICENSE` / `README.OpenSource` / `CHANGELOG.md` /
   `CONTRIBUTING.md`；功能与依赖变更时同步受影响的文件，平台或依赖变化时 `README.OpenSource` 也要改。
 - **`skills/` 目录（AtomCode skills，已 marketplace 化）**：随仓库分发的 AI 指令（`cj-tauri-env` /

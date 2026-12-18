@@ -102,7 +102,7 @@
             <svg class="btn__ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M11 2 4 11h4l-1 7 7-9h-4l1-7Z"/></svg>
             <span data-en="Get started in 5 minutes">5 分钟上手</span>
           </a>
-          <a class="btn btn--ghost" href="#examples" data-en="See 28 examples">看 28 个示例</a>
+          <a class="btn btn--ghost" href="#examples" data-en="See 30 examples">看 30 个示例</a>
           <a class="btn btn--ghost" href="https://atomgit.com/qq8864/cj-tauri/tree/main/examples/markdown-notes/dist-single/markdown-notes.exe" target="_blank" rel="noopener" data-en="Download a .exe">下载单文件 exe</a>
           <a class="btn btn--ghost" href="#footer" title="QQ 技术交流群：92381027" data-en-title="QQ group: 92381027">
             <svg class="btn__ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1 5h2v5H9V7Zm0 6h2v2H9v-2Z"/></svg>
@@ -473,7 +473,7 @@ cj.<span class="t-f">listen</span>(<span class="t-s">"tick"</span>, e =&gt; {
     <div class="wrap">
       <div class="sec-head">
         <span class="kicker" data-en="Examples">示例</span>
-        <h2 class="sec-title" data-en="28 runnable examples, plus ecosystem apps — 24 shots below, all on-device">28 个可直接运行的示例<br>下面 24 屏全是实机截图</h2>
+        <h2 class="sec-title" data-en="30 runnable examples, plus ecosystem apps — 30 shots below, all on-device">30 个可直接运行的示例<br>下面 30 屏全是实机截图</h2>
         <p class="sec-lead" data-en="Not hello-world stubs: a Modbus polling tool, a serial oscilloscope, a music player, an SQLite browser, an HTTP client, an MQTT console, an AI chat client. Each ships a self-check that ends with its own verdict, and the E2E entries write machine-readable evidence. The strip below scrolls sideways — drag it, swipe it, or use the arrows.">
           不是 hello world 拼盘：Modbus 调试工具、串口示波器、音乐播放器、SQLite 浏览器、HTTP 客户端、MQTT 调试台、AI 对话客户端……
           每个都带自检脚本，跑完自己下结论，E2E 入口把证据写成 JSON。下面是一条横向轮播，左右拖动、滚轮横滚或箭头都能翻。
@@ -727,11 +727,71 @@ cj.<span class="t-f">listen</span>(<span class="t-s">"tick"</span>, e =&gt; {
                   </div>
                 </a>
               </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/dds-inspector" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/dds-inspector-topics.png" width="1152" height="744" loading="lazy" alt="DDS 调试助手主界面：连接/订阅、网络主题列表、发布区与报文流" data-en-alt="DDS Inspector main screen: connect/subscribe, network topic list, publish box and message stream"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="DDS Inspector — cross-vendor DDS debugger, no idlc">DDS 调试助手：免 idlc 的跨厂商抓包台</h3>
+                    <p class="slide__desc" data-en="A Cangjie + Cyclone DDS debug assistant built on cj-tauri: domain/topic discovery, topic descriptors built at runtime without idlc, QoS mismatch checks, multi-topic subscription and publishing to any topic. Ships as a Windows single-file exe of about 6 MB and links only system libraries.">仓颉 + Cyclone DDS 的调试助手（cj-tauri 生态项目）：域/主题发现、运行时构造 topic descriptor 免 idlc、QoS 不匹配检测、多主题订阅与任意主题发布；Windows 单文件 exe 约 6 MB，仅依赖系统库。</p>
+                    <span class="slide__tag" data-en="dds-inspector · ecosystem app · DDS debugger">dds-inspector · 生态项目 · DDS 调试助手</span>
+                  </div>
+                </a>
+              </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/dds-inspector" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/dds-inspector-multi-topic.png" width="1152" height="744" loading="lazy" alt="DDS 调试助手多主题订阅：已订阅标签墙与多条 JSON 报文流" data-en-alt="DDS Inspector multi-topic subscriptions: subscribed-topic tag wall and JSON message stream"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="DDS Inspector — multi-topic subscriptions and message stream">DDS 调试助手：多主题订阅 + 报文流</h3>
+                    <p class="slide__desc" data-en="One participant subscribes to several topics at once (managed as a tag wall); the publish target is filled in independently, with no need to subscribe first. RX/TX share a ring buffer with latency percentiles, pause/filter, JSON export and rx/tx/dropped reconciliation.">同一 participant 可叠加订阅多个主题（标签墙管理），发布目标独立填写、不必先订阅；收发共用环形缓冲，带延迟分位、暂停/过滤、JSON 导出与 rx/tx/dropped 对账。</p>
+                    <span class="slide__tag" data-en="dds-inspector · multi-topic · QoS checks">dds-inspector · 多主题订阅 · QoS 检测</span>
+                  </div>
+                </a>
+              </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/hanzi-game" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/hanzi-game-home.jpg" width="1200" height="789" loading="lazy" alt="形近字辨析首页（鸿蒙平板横屏）：年级与五种玩法卡片" data-en-alt="Hanzi Game home screen on a HarmonyOS tablet: grade and five gameplay cards"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="Hanzi Game — character-confusion practice on a HarmonyOS tablet">形近字辨析：鸿蒙平板上的形近字练习</h3>
+                    <p class="slide__desc" data-en="A new-form cj-tauri ecosystem project: one business codebase ships desktop and HarmonyOS builds. Grades 1–5 cover 102 character groups across five modes (spot the difference, character matching, radical detective, listen and pick, word builder); five questions per round, no punishment for mistakes, no ads and no network.">cj-tauri 新形态生态项目，一份业务代码同时出桌面与鸿蒙版：一至五年级 102 组形近字，火眼金睛 / 汉字配对 / 偏旁侦探 / 听音辨字 / 组词挑战五种玩法；每局 5 题、答错不惩罚，无广告、不联网。</p>
+                    <span class="slide__tag" data-en="hanzi-game · ecosystem app · desktop + HarmonyOS">hanzi-game · 生态项目 · 桌面 + 鸿蒙</span>
+                  </div>
+                </a>
+              </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/hanzi-game" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/hanzi-game-game.jpg" width="1200" height="844" loading="lazy" alt="形近字辨析的火眼金睛玩法：找不一样的汉字" data-en-alt="Hanzi Game spot-the-difference gameplay: find the odd Chinese character"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="Hanzi Game — spot the odd character">形近字辨析：火眼金睛找不同</h3>
+                    <p class="slide__desc" data-en="Find the one character that differs among identical glyphs; correct answers earn stars with combo bonuses and distractors grow as you keep answering right. Read-aloud audio is bundled as base64 and fetched through the audio:get command; when no voice is available it falls back to pinyin hints.">一堆相同汉字里找出不一样的那个，点对撒星星、连击有加成，干扰项随连对自适应增加；读音音频以 base64 随包、经 audio:get 按需取，设备念不出时退化为拼音提示。</p>
+                    <span class="slide__tag" data-en="hanzi-game · spot the difference · multi-sensory feedback">hanzi-game · 火眼金睛 · 多感官反馈</span>
+                  </div>
+                </a>
+              </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/hanzi-game" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/hanzi-game-wrongbook.jpg" width="1200" height="789" loading="lazy" alt="形近字辨析错题本界面：木、土、手、入的字组与口诀列表" data-en-alt="Hanzi Game wrong-answer book: character groups and mnemonic list for 木, 土, 手 and 入"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="Hanzi Game — the wrong-book drill">形近字辨析：错题本只练错字</h3>
+                    <p class="slide__desc" data-en="Mistakes are recorded by character group and character with pinyin, words and mnemonics, and count how many times you missed them. A correct answer later removes the entry; one click narrows practice to the wrong groups (five questions per round). Progress is saved locally.">答错按「字组 + 字」自动记入错题本，写明拼音、词组与记忆口诀并统计错次；同一个字之后答对一次就自动划掉，可一键只练错题字组（一局 5 题）。进度只保存在本机。</p>
+                    <span class="slide__tag" data-en="hanzi-game · wrong book · local progress">hanzi-game · 错题本 · 本地存档</span>
+                  </div>
+                </a>
+              </li>
+              <li class="slide">
+                <a class="slide__link" href="https://gitcode.com/qq8864/hanzi-game" target="_blank" rel="noopener">
+                  <div class="slide__shot"><img src="assets/screenshots/hanzi-game-shop.jpg" width="1200" height="844" loading="lazy" alt="形近字辨析的星星商店：宠物与装扮兑换卡片" data-en-alt="Hanzi Game star shop: pet and outfit exchange cards"></div>
+                  <div class="slide__body">
+                    <h3 class="slide__title" data-en="Hanzi Game — star shop and long-term rewards">形近字辨析：星星商店与成长激励</h3>
+                    <p class="slide__desc" data-en="Stars earned from right answers buy 6 pets and 6 outfits, and pets can be named; there are also 7 badges, grade-based growth trees and a parent center (daily time, 14-day accuracy, focus groups). The single-file desktop build is about 4.8 MB with no bundled DLLs.">答对攒星星，可换 6 只宠物、6 件装扮并给宠物起名；另有 7 枚徽章、按年级的成长树与家长中心（今日时长、14 天正确率、重点复习区）。桌面单文件 exe 约 4.8 MB，不带 DLL。</p>
+                    <span class="slide__tag" data-en="hanzi-game · star shop · long-term rewards">hanzi-game · 星星商店 · 成长激励</span>
+                  </div>
+                </a>
+              </li>
             </ul>
           </div>
         </div>
         <div class="carousel__foot">
-          <p class="carousel__hint" data-en="Swipe or scroll sideways — 24 on-device shots, picked from 28 examples plus one ecosystem app">左右拖动或滚动查看——24 屏实机截图，从 28 个示例与 1 个生态项目里挑的</p>
+          <p class="carousel__hint" data-en="Swipe or scroll sideways — 30 on-device shots from 30 examples and ecosystem apps (cjnote, dds-inspector, hanzi-game)">左右拖动或滚动查看——30 屏实机截图，来自 30 个示例与生态项目（cjnote / dds-inspector / hanzi-game）</p>
         </div>
       </div>
 

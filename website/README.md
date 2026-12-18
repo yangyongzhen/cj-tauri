@@ -15,7 +15,7 @@
 | `assets/og.svg` → `assets/og.png` | 分享卡片源图与产物（1200×630，`og:image` 用） |
 | `assets/architecture.svg` | 架构图（与 `docs/images/` 同源拷贝） |
 | `assets/dist-size-compare.svg` | 产物体积对比图 |
-| `assets/screenshots/*.png\|jpg` | 实机截图 20 张：17 张源自 `docs/images/`（`example-*` 的同源拷贝），3 张为本机补抓（`modbus-poll` / `mqtt-client` / `redis-client`，见下「素材口径」） |
+| `assets/screenshots/*.png\|jpg` | 实机截图 29 张：23 张为示例与本机补抓（`modbus-poll` / `mqtt-client` / `redis-client` 等，见下「素材口径」），另 6 张为生态项目 `dds-inspector`（2）与 `hanzi-game`（4）的仓库截图 |
 | `.nojekyll` | 关掉 GitHub Pages 的 Jekyll 处理（本项目用不到 Jekyll，且避免它改写文件） |
 
 ## 发布
@@ -88,6 +88,12 @@ bash scripts/site-check.sh --shots      # 再抓中英两态截图到 /tmp/cj-ta
   `xdotool` 等窗口出现 → ImageMagick `import -window root` 抓整屏 → 裁掉黑边 → 无损压缩。
   按窗口句柄直抓在这套环境下出来是**空白图**，所以走「整屏 + 裁边」；抓之前记得关掉示例探针的
   自动退窗开关，否则拍到的是已经关掉的窗口。
+- **生态案例截图（2026-12-18 补）**：`dds-inspector`（Apache-2.0）取自
+  `https://gitcode.com/qq8864/dds-inspector` 的 `docs/images/04-ui-topics.png` 与
+  `05-ui-multi-topic.png`，裁掉窗口外的黑边（1152×744）后存 PNG；`hanzi-game` 取自
+  `https://gitcode.com/qq8864/hanzi-game` 的 `.verify/`（`hanzi-v1-home3.jpeg`、
+  `hanzi-220-game-find.png`、`hanzi-new-wrongbook1.jpeg`、`hanzi-220-shop.png`），
+  缩到 1200 宽转 JPEG。两者均为对应生态项目的实机界面，随站内分发（不引外链）。
 - **OG 卡片**：改文案就改 `assets/og.svg` 再重新渲染一行：
 
   ```bash

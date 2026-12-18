@@ -9,6 +9,16 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [2.4.9] - 2026-12-18
+
+### Fixed
+- **npm 包页介绍长期停在 2.1.3**（npmjs.com 正文来源是发布包内 `README.md`）：重写
+  `npm/README.md` 为 2.4.x 现状——当前版本、预编译 CLI（SDK 1.2.1 + stdx 1.2.1.1 配套）、
+  30 个可运行示例/14 个官方插件/测试计数、统一工程清单字段（`[app] icon`、`[ohos] permissions`、
+  `[links]`）、`--manifest` 单文件打包与 GCC-LTO/PE `.pdata` 后处理、三平台状态与限制、
+  安全模型及 2.4.x 发布摘要；并明确前置条件为 **Cangjie SDK 1.2.1 及以上**（1.2.0 打包的 exe
+  到其他系统会崩溃；配套 stdx 1.2.1.1）。随 2.4.9 重新发布替换 registry 正文。
+
 ## [2.4.8] - 2026-12-18
 
 ### Added

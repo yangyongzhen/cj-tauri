@@ -9,7 +9,7 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
-## [Unreleased]
+## [2.4.8] - 2026-12-18
 
 ### Added
 - **清单支持 `[app] icon` 与 `[ohos] permissions`（issue #14）**：`icon` 目录三件套

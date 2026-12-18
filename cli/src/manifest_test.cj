@@ -31,6 +31,82 @@ private func linksHasErr(errs: ArrayList<String>, needle: String): Bool {
     return false
 }
 
+/** ③ [ohos] permissions 与 [app] icon：显式清单字段的解析/校验/渲染（issue #14） */
+@Test
+func ohosPermissionsEmptyOmitsRequestPermissions(): Unit {
+    let m = Manifest.fromToml(LINKS_APP_BASE +
+        "[ohos]\n" +
+        "  permissions = []\n", "test")
+    @Expect(m.ohosPermissionsDeclared)
+    @Expect(m.ohosPermissions.size == 0)
+    @Expect(m.validate().size == 0)
+    let module = m.renderOhosModuleJson("2.4.7")
+    @Expect(module.contains("deliveryWithInstall"))
+    @Expect(!module.contains("requestPermissions"))
+}
+
+@Test
+func ohosPermissionsListRendersInOrder(): Unit {
+    let m = Manifest.fromToml(LINKS_APP_BASE +
+        "[ohos]\n" +
+        "  permissions = [\"ohos.permission.INTERNET\", \"ohos.permission.CAMERA\"]\n", "test")
+    @Expect(m.ohosPermissionsDeclared)
+    @Expect(m.ohosPermissions.size == 2)
+    @Expect(m.validate().size == 0)
+    let module = m.renderOhosModuleJson("2.4.7")
+    @Expect(module.contains("\"requestPermissions\": ["))
+    @Expect(module.contains("\"name\": \"ohos.permission.INTERNET\""))
+    @Expect(module.contains("\"name\": \"ohos.permission.CAMERA\""))
+    // 顺序按清单：INTERNET 在 CAMERA 之前
+    let netIdx = module.indexOf("ohos.permission.INTERNET").getOrThrow()
+    let camIdx = module.indexOf("ohos.permission.CAMERA").getOrThrow()
+    @Expect(netIdx < camIdx)
+}
+
+@Test
+func ohosPermissionsRejectBadInput(): Unit {
+    let dup = Manifest.fromToml(LINKS_APP_BASE +
+        "[ohos]\n" +
+        "  permissions = [\"ohos.permission.INTERNET\", \"ohos.permission.INTERNET\"]\n", "test")
+    @Expect(linksHasErr(dup.validate(), "[ohos] permissions 重复"))
+    let empty = Manifest.fromToml(LINKS_APP_BASE +
+        "[ohos]\n" +
+        "  permissions = [\"\"]\n", "test")
+    @Expect(linksHasErr(empty.validate(), "[ohos] permissions 项不能为空"))
+    var malformed = false
+    try {
+        Manifest.fromToml(LINKS_APP_BASE +
+            "[ohos]\n" +
+            "  permissions = \"ohos.permission.INTERNET\"\n", "test")
+    } catch (e: Exception) {
+        malformed = true
+    }
+    @Expect(malformed)
+    var unknown = false
+    try {
+        Manifest.fromToml(LINKS_APP_BASE +
+            "[ohos]\n" +
+            "  foo = []\n", "test")
+    } catch (e: Exception) {
+        unknown = true
+    }
+    @Expect(unknown)
+}
+
+@Test
+func appIconParsedAndValidate(): Unit {
+    let m = Manifest.fromToml("[app]\n" +
+        "  id = \"com.example.icon\"\n" +
+        "  name = \"icon\"\n" +
+        "  version = \"1.0.0\"\n" +
+        "  package = \"icon\"\n" +
+        "  icon = \"assets/branding\"\n", "test")
+    @Expect(m.icon == "assets/branding")
+    @Expect(m.validate().size == 0)
+    // 未写 [ohos] permissions：不声明 = 沿用模板，不参与生成
+    @Expect(!m.ohosPermissionsDeclared)
+}
+
 /** ① 未写 [links]：字段全空，渲染物与加入本能力之前一致（不含用户库） */
 @Test
 func linksAbsentKeepsFrameworkDefault(): Unit {

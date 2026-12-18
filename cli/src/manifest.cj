@@ -2,7 +2,7 @@
  * cj-tauri.toml 清单（RFC-002 §3）：解析 + 校验 + 桌面骨架派生
  *
  * 批次 2 用受控 TOML 子集并手写解析（stdx 无 toml 模块，实测）；子集约定：
- *   - 段：[app] / [[windows]] / [assets] / [capabilities] / [links]，无嵌套表；
+ *   - 段：[app] / [[windows]] / [assets] / [capabilities] / [links] / [ohos]，无嵌套表；
  *   - 值：带引号字符串、整数、true/false；引号值后不写行内注释（整行 # 注释不受限）；
  *   - 未知键直接报错：清单由本 CLI 生态生成与消费，拼错键要在 check 期暴露。
  */
@@ -32,6 +32,16 @@ public class Manifest {
     public var assetsRoot: String = "assets"
     public var page: String = "ui/index.html"
     public var capabilitiesDir: String = "assets/capabilities"
+
+    /**
+     * 鸿蒙权限声明（清单 `[ohos] permissions = [...]`）
+     *
+     * 只有清单显式写了该键才生成 `module.json5` 的 requestPermissions；空数组 = 不声明
+     * （整个字段省略，避免不联网应用被应用市场追问 INTERNET 用途）；未写该键 = 沿用模板原样
+     * （模板里的 INTERNET），老工程升级 CLI 后生成物逐字节不变、check 不误报漂移。
+     */
+    public var ohosPermissionsDeclared: Bool = false
+    public var ohosPermissions: ArrayList<String> = ArrayList<String>()
 
     /**
      * 各目标端追加的链接选项（清单 `[links]` 段，键见 apply 里那三条）
@@ -175,6 +185,15 @@ public class Manifest {
             }
             return
         }
+        if (section == "ohos") {
+            match (key) {
+                case "permissions" =>
+                    this.ohosPermissionsDeclared = true
+                    this.ohosPermissions = strArrayValue(value, at)
+                case _ => throw IllegalArgumentException("${at}: 未知的 [ohos] 键：${key}")
+            }
+            return
+        }
         throw IllegalArgumentException("${at}: 未知段：[${section}]")
     }
 
@@ -189,6 +208,90 @@ public class Manifest {
             return parts[1]
         }
         return v
+    }
+
+    /** 字符串数组（[ohos] permissions = [] 或 ["a", "b"]）：受控 TOML 子集，只支持带引号项 */
+    private static func strArrayValue(raw: String, at: String): ArrayList<String> {
+        let out = ArrayList<String>()
+        let body = raw.trimAscii()
+        let bytes = body.toArray()
+        let n = bytes.size
+        var i = 0
+        while (i < n && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+            i += 1
+        }
+        if (i >= n || bytes[i] != 91u8) {
+            throw IllegalArgumentException("${at}: 应为字符串数组（如 [\"a\", \"b\"]）：${body}")
+        }
+        i += 1
+        var done = false
+        while (!done) {
+            while (i < n && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                i += 1
+            }
+            if (i >= n) {
+                throw IllegalArgumentException("${at}: 数组缺右括号 ]：${body}")
+            }
+            if (bytes[i] == 93u8) {
+                i += 1
+                while (i < n && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                    i += 1
+                }
+                if (i < n && bytes[i] != 35u8) {
+                    throw IllegalArgumentException("${at}: 数组 ] 后有多余内容：${body}")
+                }
+                done = true
+                continue
+            }
+            if (bytes[i] != 34u8) {
+                throw IllegalArgumentException("${at}: 数组项须为带引号字符串：${body}")
+            }
+            i += 1
+            let buf = ArrayList<Byte>()
+            var closed = false
+            while (i < n) {
+                let b = bytes[i]
+                if (b == 92u8 && i + 1 < n) {
+                    buf.add(bytes[i + 1])
+                    i += 2
+                    continue
+                }
+                if (b == 34u8) {
+                    closed = true
+                    i += 1
+                    break
+                }
+                buf.add(b)
+                i += 1
+            }
+            if (!closed) {
+                throw IllegalArgumentException("${at}: 字符串缺右引号：${body}")
+            }
+            out.add(String.fromUtf8(buf.toArray()))
+            while (i < n && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                i += 1
+            }
+            if (i >= n) {
+                throw IllegalArgumentException("${at}: 数组缺右括号 ]：${body}")
+            }
+            if (bytes[i] == 44u8) {
+                i += 1
+                continue
+            }
+            if (bytes[i] == 93u8) {
+                i += 1
+                while (i < n && (bytes[i] == 32u8 || bytes[i] == 9u8)) {
+                    i += 1
+                }
+                if (i < n && bytes[i] != 35u8) {
+                    throw IllegalArgumentException("${at}: 数组 ] 后有多余内容：${body}")
+                }
+                done = true
+                continue
+            }
+            throw IllegalArgumentException("${at}: 数组项之间缺逗号：${body}")
+        }
+        return out
     }
 
     private static func intValue(raw: String, at: String): Int64 {
@@ -287,9 +390,33 @@ public class Manifest {
         if (this.page.size == 0) {
             errs.add("[assets] page 不能为空")
         }
+        if (this.icon.contains("\n") || this.icon.contains("\r")) {
+            errs.add("[app] icon 路径不能含换行")
+        }
         this.checkLink(errs, "[links] desktop-linux", this.linkDesktopLinux)
         this.checkLink(errs, "[links] desktop-windows", this.linkDesktopWindows)
         this.checkLink(errs, "[links] ohos", this.linkOhos)
+        let seenPerms = ArrayList<String>()
+        for (p in this.ohosPermissions) {
+            var bad = p.size == 0
+            if (!bad) {
+                for (b in p.toArray()) {
+                    if (b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 34u8) {
+                        bad = true
+                        break
+                    }
+                }
+            }
+            if (bad) {
+                errs.add("[ohos] permissions 项不能为空或含空白/引号：\"${p}\"")
+                continue
+            }
+            if (seenPerms.contains(p)) {
+                errs.add("[ohos] permissions 重复：${p}")
+            } else {
+                seenPerms.add(p)
+            }
+        }
         return errs
     }
 
@@ -413,6 +540,74 @@ public class Manifest {
             "    \"buildVersion\": \"1\",\n" +
             "    \"icon\": \"$media:layered_image\",\n" +
             "    \"label\": \"$string:app_name\"\n" +
+            "  }\n" +
+            "}\n"
+    }
+
+    /**
+     * targets/ohos/entry/src/main/module.json5：权限声明由清单 `[ohos] permissions` 派生
+     *
+     * 仅当清单显式写了 `[ohos] permissions` 才调用/写盘（未写沿用模板原样，老工程零漂移）。
+     * 空数组 = 不声明：直接省略 requestPermissions 字段（不给应用市场多一条无用的 INTERNET 申请）；
+     * 非空 = 按清单顺序生成 `{ "name": "..." }` 列表。
+     */
+    public func renderOhosModuleJson(cliVer: String): String {
+        var perms = ""
+        if (this.ohosPermissions.size > 0) {
+            var block = "    \"requestPermissions\": [\n"
+            var idx: Int64 = 0
+            for (p in this.ohosPermissions) {
+                block = block +
+                    "      {\n" +
+                    "        \"name\": \"" + p + "\"\n" +
+                    "      }"
+                idx += 1
+                if (idx < this.ohosPermissions.size) {
+                    block = block + ","
+                }
+                block = block + "\n"
+            }
+            block = block + "    ],\n"
+            perms = block
+        }
+        return "// generated by cj-tauri sync (v" + cliVer + ") — 不要手改；改动会被 check 判为漂移\n" +
+            "{\n" +
+            "  \"module\": {\n" +
+            "    \"name\": \"entry\",\n" +
+            "    \"type\": \"entry\",\n" +
+            "    \"description\": \"$string:module_desc\",\n" +
+            "    \"mainElement\": \"EntryAbility\",\n" +
+            "    \"deviceTypes\": [\n" +
+            "      \"2in1\",\n" +
+            "      \"tablet\",\n" +
+            "      \"phone\"\n" +
+            "    ],\n" +
+            "    \"deliveryWithInstall\": true,\n" +
+            perms +
+            "    \"installationFree\": false,\n" +
+            "    \"srcEntry\": \"ohos_app_cangjie_entry.MyAbilityStage\",\n" +
+            "    \"abilities\": [\n" +
+            "      {\n" +
+            "        \"name\": \"EntryAbility\",\n" +
+            "        \"srcEntry\": \"ohos_app_cangjie_entry.MainAbility\",\n" +
+            "        \"description\": \"$string:EntryAbility_desc\",\n" +
+            "        \"icon\": \"$media:layered_image\",\n" +
+            "        \"label\": \"$string:EntryAbility_label\",\n" +
+            "        \"startWindowIcon\": \"$media:startIcon\",\n" +
+            "        \"startWindowBackground\": \"$color:start_window_background\",\n" +
+            "        \"exported\": true,\n" +
+            "        \"skills\": [\n" +
+            "          {\n" +
+            "            \"entities\": [\n" +
+            "              \"entity.system.home\"\n" +
+            "            ],\n" +
+            "            \"actions\": [\n" +
+            "              \"action.system.home\"\n" +
+            "            ]\n" +
+            "          }\n" +
+            "        ]\n" +
+            "      }\n" +
+            "    ]\n" +
             "  }\n" +
             "}\n"
     }

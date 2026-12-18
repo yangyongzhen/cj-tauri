@@ -62,6 +62,17 @@ func checkManifestOnDisk(m: Manifest): Bool {
     if (!exists(m.capabilitiesDir)) {
         eprintln("[cj-tauri] 提示：capabilities 目录不存在（${m.capabilitiesDir}）——没有命令权限声明")
     }
+    if (m.icon.size > 0) {
+        // 清单 [app] icon：鸿蒙图标三件套必须齐全（sync 会原样铺进 AppScope/entry 的 media 目录）
+        let need = ["background.png", "foreground.png", "startIcon.png"]
+        for (f in need) {
+            let p = m.icon + "/" + f
+            if (!exists(p)) {
+                eprintln("[cj-tauri] 清单错误：[app] icon 缺文件：${p}（需要 background.png / foreground.png / startIcon.png）")
+                failed = true
+            }
+        }
+    }
     return failed
 }
 
@@ -682,8 +693,43 @@ func copyAssetsToRawfile(srcRoot: String, dstRoot: String): Int64 {
     return count
 }
 
+/** 拷贝清单 [app] icon 目录里的单个图标到多个目标资源路径（字节级；缺源返回 false） */
+func copyOhosIconFile(iconDir: String, fileName: String, dests: Array<String>): Bool {
+    let src = iconDir + "/" + fileName
+    if (!exists(src)) {
+        eprintln("[cj-tauri] 错误：清单 [app] icon 缺文件：${src}（需要 background.png / foreground.png / startIcon.png）")
+        return false
+    }
+    let data = File.readFrom(src)
+    for (dst in dests) {
+        writeBytes(dst, data)
+    }
+    return true
+}
+
+/** 图标漂移检测：源与每个目标字节一致；返回更新后的 failed */
+func checkOhosIconFile(iconDir: String, fileName: String, dests: Array<String>, failed: Bool): Bool {
+    let src = iconDir + "/" + fileName
+    if (!exists(src)) {
+        eprintln("[cj-tauri] 骨架漂移：清单 [app] icon 缺 ${fileName}：${src}（补齐后重跑 cj-tauri sync ohos）")
+        return true
+    }
+    let want = File.readFrom(src)
+    var bad = failed
+    for (dst in dests) {
+        if (!exists(dst)) {
+            eprintln("[cj-tauri] 骨架漂移：缺 ${dst}（重跑 cj-tauri sync ohos）")
+            bad = true
+        } else if (!bytesEqual(File.readFrom(dst), want)) {
+            eprintln("[cj-tauri] 骨架漂移：${dst} 与清单 icon 源 ${src} 不一致（重跑 cj-tauri sync ohos）")
+            bad = true
+        }
+    }
+    return bad
+}
+
 /**
- * ohos 骨架派生：ohos-skeleton 模板整体拷渲染（静态物 + 图标）+ 4 个清单派生文件覆盖 + rawfile 资产注入。
+ * ohos 骨架派生：ohos-skeleton 模板整体拷渲染（静态物 + 默认图标）+ 清单派生文件覆盖 + 图标/rawfile 资产注入。
  * 幂等对齐 desktop：重跑覆盖生成物，rawfile 每次从 assets/ 全量重建。
  */
 func syncOhos(m: Manifest, fwRoot: String): Int64 {
@@ -703,6 +749,29 @@ func syncOhos(m: Manifest, fwRoot: String): Int64 {
             let capsFiles = listCapsFiles(m.capabilitiesDir)
             writeText("targets/ohos/entry/src/main/cangjie/app_host.cj", m.renderOhosAppHost(cliVersion(), capsFiles))
             writeText("targets/ohos/entry/src/main/cangjie/main_ability.cj", m.renderOhosMainAbility(cliVersion()))
+            var derived = 4
+            if (m.ohosPermissionsDeclared) {
+                // 只有清单显式写了 [ohos] permissions 才覆盖模板 module.json5（未写沿用模板默认）
+                writeText("targets/ohos/entry/src/main/module.json5", m.renderOhosModuleJson(cliVersion()))
+                derived += 1
+            }
+            if (m.icon.size > 0) {
+                // [app] icon 三件套：background/foreground 落 AppScope 与 entry 两处 media，startIcon 落 entry
+                let okBg = copyOhosIconFile(m.icon, "background.png", [
+                    "targets/ohos/AppScope/resources/base/media/background.png",
+                    "targets/ohos/entry/src/main/resources/base/media/background.png"
+                ])
+                let okFg = copyOhosIconFile(m.icon, "foreground.png", [
+                    "targets/ohos/AppScope/resources/base/media/foreground.png",
+                    "targets/ohos/entry/src/main/resources/base/media/foreground.png"
+                ])
+                let okIcon = copyOhosIconFile(m.icon, "startIcon.png", [
+                    "targets/ohos/entry/src/main/resources/base/media/startIcon.png"
+                ])
+                if (!(okBg && okFg && okIcon)) {
+                    return 1
+                }
+            }
             // rawfile 资产注入口：清掉模板自带的演示资产，按 assets/ 原样拷入（字节级）
             let rawfileDir = "targets/ohos/entry/src/main/resources/rawfile"
             if (exists(rawfileDir + "/index.html")) {
@@ -712,7 +781,7 @@ func syncOhos(m: Manifest, fwRoot: String): Int64 {
                 remove(rawfileDir + "/capabilities.json")
             }
             let copied = copyAssetsToRawfile(m.assetsRoot, rawfileDir)
-            println("[cj-tauri] 已生成 targets/ohos：模板 ${count} 文件 + 清单派生 4 文件 + rawfile ${copied} 资产")
+            println("[cj-tauri] 已生成 targets/ohos：模板 ${count} 文件 + 清单派生 ${derived} 文件 + rawfile ${copied} 资产")
             if (hostIsWindows()) {
                 println("[cj-tauri] 下一步：`$env:CANGJIE_STDX_OHOS = \"<鸿蒙版 stdx>\\linux_ohos_aarch64_cjnative\\dynamic\\stdx\"`（PowerShell）")
                 println("          cd targets\\ohos && npx cj-tauri build（走 build-hap.bat；装设备加 --install 走 run）")
@@ -737,6 +806,22 @@ func checkOhosDrift(m: Manifest, fwRoot: String): Bool {
     failed = sameGeneratedToml("targets/ohos/entry/cjpm.toml", m.renderOhosEntryToml(fwRoot, ver), "重跑 cj-tauri sync ohos") || failed
     failed = sameGeneratedFile("targets/ohos/entry/src/main/cangjie/app_host.cj", m.renderOhosAppHost(ver, capsFiles), failed)
     failed = sameGeneratedFile("targets/ohos/entry/src/main/cangjie/main_ability.cj", m.renderOhosMainAbility(ver), failed)
+    if (m.ohosPermissionsDeclared) {
+        failed = sameGeneratedFile("targets/ohos/entry/src/main/module.json5", m.renderOhosModuleJson(ver), failed)
+    }
+    if (m.icon.size > 0) {
+        failed = checkOhosIconFile(m.icon, "background.png", [
+            "targets/ohos/AppScope/resources/base/media/background.png",
+            "targets/ohos/entry/src/main/resources/base/media/background.png"
+        ], failed)
+        failed = checkOhosIconFile(m.icon, "foreground.png", [
+            "targets/ohos/AppScope/resources/base/media/foreground.png",
+            "targets/ohos/entry/src/main/resources/base/media/foreground.png"
+        ], failed)
+        failed = checkOhosIconFile(m.icon, "startIcon.png", [
+            "targets/ohos/entry/src/main/resources/base/media/startIcon.png"
+        ], failed)
+    }
     // rawfile 资产：page 必须与资产根字节一致；能力文件名单必须与清单目录一致
     let rawfileDir = "targets/ohos/entry/src/main/resources/rawfile"
     let pageSrc = m.assetsRoot + "/" + m.page

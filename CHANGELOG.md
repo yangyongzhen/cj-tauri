@@ -9,6 +9,17 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [Unreleased]
+
+### Added
+- **`examples/dicing-simulator`：双轴划片机 3D 模拟**。用 three.js（r160 UMD，经 `addInitScript()`
+  注入）建一台参数化双主轴划片机的 3D 模型——六轴（X 工作台进给 / Y1·Y2 双切割头定位 /
+  Z1·Z2 切深 / T 工件旋转分度台）可点动，**实时 AABB 干涉高亮**（运动部件碰撞即变红），
+  工件（晶圆）可装卸调参。轴位置与干涉判定在仓颉侧（`src/machine.cj` 唯一真相源），
+  前端只经 `invoke` 调命令：`machine:config` / `machine:getState` / `axis:move` / `axis:jog` /
+  `machine:home` / `machine:setWorkpiece` / `machine:checkCollision`。面向「机械实物未出、
+  先跑通运动逻辑与干涉检查」的场景。Linux selfcheck 实跑通过（回零干净、六轴点动 + 干涉检测走通）。
+
 ## [2.4.7] - 2026-12-11
 
 ### Fixed

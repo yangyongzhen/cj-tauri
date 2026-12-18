@@ -1,0 +1,17 @@
+{
+  "identifier": "default",
+  "windows": ["main"],
+  "commands": [
+    "machine:config",
+    "machine:getState",
+    "machine:home",
+    "machine:setWorkpiece",
+    "machine:checkCollision",
+    "axis:move",
+    "axis:jog",
+    "dicing:quit",
+    "report",
+    "system:version"
+  ],
+  "events": []
+}

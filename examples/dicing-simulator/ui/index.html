@@ -5,139 +5,305 @@
 <title>双轴划片机 3D 模拟 · cj-tauri</title>
 <style>
 /* ============================================================================
- * 双轴划片机 3D 模拟 —— 样式
+ * 双轴划片机 3D 数字孪生 —— 样式
  *
- * 视觉分工：**机器是灰钢，干涉是红**。3D 场景走工业灰蓝调，运动部件用金属色，
- * 工件（晶圆）用半透明蓝；一旦干涉，冲突部件立刻变红——颜色本身就是报警，
- * 不靠文字提示。DOM 层（轴控制面板 / 状态栏）保持深色玻璃 + 等宽数字，
- * 让「轴位置」这件事一眼可读。
+ * 视觉分工：3D 场景是**一台真实工业划片机**（浅灰机柜、深色观察窗、黄色安全色），
+ * 右侧是独立 HMI 控制面板（不再盖在设备画面上）；干涉发生时部件变红 + 红色线框 +
+ * 顶部警徽 + 视口红边四重反馈。控制面板保持浅灰金属工业 HMI 风格，数字等宽。
  * ========================================================================== */
 * { box-sizing: border-box; }
+:root {
+  --ink:#1f2c33; --muted:#687981; --line:#c3ced3; --bg:#e4ebee;
+  --slate:#253138; --slate2:#33424a; --yellow:#f1b400; --yellow-deep:#c89200;
+  --teal:#0f8c9b; --red:#d8372c; --green:#12835a;
+  --panel:#eef2f4; --card:#f9fbfb;
+}
 html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-  background: #0a0e1a;
-  color: #e8eefc;
-  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  user-select: none;
-  cursor: default;
+  margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+  background:#dfe6ea; color:var(--ink);
+  font-family:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  user-select:none; -webkit-user-select:none; cursor:default;
 }
-#scene { position: fixed; left: 0; top: 0; display: block; }
+#app { display:flex; flex-direction:column; width:100%; height:100%; }
 
-/* ---------------------------------------------------------------- 顶部状态栏 */
+/* ---------------------------------------------------------------- 顶栏 */
 #topbar {
-  position: fixed; left: 0; right: 0; top: 0; padding: 12px 18px;
-  display: flex; justify-content: space-between; align-items: center;
-  pointer-events: none; gap: 16px; z-index: 10;
+  flex:0 0 58px; height:58px; display:flex; align-items:center; justify-content:space-between;
+  gap:14px; padding:0 16px 0 18px; position:relative; z-index:20;
+  background:linear-gradient(#f9fbfc,#edf1f3 68%,#e3e9ec);
+  border-bottom:1px solid #a9b7bd; box-shadow:0 2px 10px rgba(24,38,46,.14);
 }
-#topbar > * { pointer-events: auto; }
-.title { font-size: 18px; font-weight: 700; letter-spacing: 1px; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
-.sub { font-size: 12px; color: #8fa1c6; margin-top: 2px; }
+.brand { display:flex; align-items:center; gap:12px; min-width:0; }
+.brand-mark {
+  width:38px; height:38px; border-radius:6px; display:grid; place-items:center;
+  background:linear-gradient(145deg,#2c3940,#182126); color:var(--yellow);
+  font-weight:900; font-size:15px; letter-spacing:.4px;
+  box-shadow:inset 0 0 0 2px #47565f, 0 2px 5px rgba(0,0,0,.22);
+}
+.brand-text .title { font-size:16px; font-weight:800; letter-spacing:.7px; line-height:1.15; color:#19242a; }
+.brand-text .sub { margin-top:3px; font-size:9.5px; font-weight:700; color:#677880; letter-spacing:1.6px; }
+.hdr-chips { display:flex; align-items:center; gap:7px; overflow:hidden; }
+.hdr-chip {
+  display:flex; align-items:center; gap:5px; padding:5px 9px; white-space:nowrap;
+  font-size:10.5px; font-weight:600; color:#475860; border-radius:4px;
+  background:rgba(255,255,255,.68); border:1px solid #c2ced3;
+}
+.hdr-chip b { color:#1d2b32; font-family:Consolas,"SFMono-Regular",monospace; font-weight:700; }
+.hdr-right { display:flex; align-items:center; gap:10px; }
 #collisionBadge {
-  padding: 6px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
-  background: rgba(40,180,90,0.18); border: 1px solid rgba(40,180,90,0.4); color: #7dffb0;
-  transition: all 0.2s;
+  display:flex; align-items:center; gap:8px; padding:7px 13px; border-radius:5px;
+  font-size:12px; font-weight:800; letter-spacing:.2px; white-space:nowrap;
+  background:linear-gradient(#effaf4,#dcf3e6); color:#0f7a4d; border:1px solid #86ba9f;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75), 0 1px 2px rgba(20,50,38,.1);
+  transition:background .2s, color .2s, border-color .2s;
 }
+#collisionBadge .dot { width:8px; height:8px; border-radius:50%; background:#1aa86f; box-shadow:0 0 0 3px rgba(26,168,111,.16); }
 #collisionBadge.warn {
-  background: rgba(255,60,40,0.22); border-color: rgba(255,60,40,0.5); color: #ff8a7a;
-  animation: pulse 0.8s ease-in-out infinite alternate;
+  background:linear-gradient(#fff0ee,#ffdfda); color:#b5291f; border-color:#df958c;
+  animation:pulseBadge .75s ease-in-out infinite alternate;
 }
-@keyframes pulse { from { opacity: 0.85; } to { opacity: 1; } }
+#collisionBadge.warn .dot { background:#e0382c; box-shadow:0 0 0 3px rgba(224,56,44,.2); }
+@keyframes pulseBadge { from { box-shadow:0 0 0 0 rgba(224,56,44,.38); } to { box-shadow:0 0 0 7px rgba(224,56,44,0); } }
 
-/* ---------------------------------------------------------------- 轴控制面板 */
-#panel {
-  position: fixed; right: 16px; top: 64px; bottom: 16px; width: 320px;
-  background: rgba(12,20,40,0.82); border: 1px solid rgba(126,160,230,0.22);
-  border-radius: 14px; padding: 14px 16px; overflow-y: auto;
-  backdrop-filter: blur(4px); z-index: 10;
+/* ---------------------------------------------------------------- 主区 */
+#main { flex:1 1 auto; min-height:0; display:flex; position:relative; }
+#viewport { position:relative; flex:1 1 auto; min-width:0; overflow:hidden; background:#e5edf1; }
+#scene { position:absolute; left:0; top:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+#scene:active { cursor:grabbing; }
+#viewport::after {
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:0; z-index:8;
+  box-shadow:inset 0 0 0 2px rgba(224,56,44,.85), inset 0 0 46px rgba(224,56,44,.22);
+  transition:opacity .18s;
 }
-#panel::-webkit-scrollbar { width: 8px; }
-#panel::-webkit-scrollbar-track { background: rgba(126,160,230,0.06); border-radius: 4px; }
-#panel::-webkit-scrollbar-thumb { background: rgba(126,160,230,0.3); border-radius: 4px; }
-.axis-group { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(126,160,230,0.12); }
-.axis-group:last-child { border-bottom: none; margin-bottom: 0; }
-.axis-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
-.axis-name { font-size: 14px; font-weight: 700; color: #ffd75e; }
-.axis-label { font-size: 11px; color: #8fa1c6; }
-.axis-pos { font-size: 13px; font-variant-numeric: tabular-nums; color: #7ce7ff; min-width: 70px; text-align: right; }
-.jog-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-.jog-btn {
-  flex: 0 0 36px; height: 30px; font-size: 15px; font-weight: 700; border-radius: 7px; cursor: pointer;
-  color: #dfe8ff; background: rgba(28,40,72,0.72); border: 1px solid rgba(126,160,230,0.32);
-  transition: background 0.12s, transform 0.06s;
-}
-.jog-btn:hover { background: rgba(44,62,108,0.86); }
-.jog-btn:active { transform: translateY(1px); }
-.slider-wrap { flex: 1; display: flex; align-items: center; gap: 6px; }
-.slider-wrap input[type=range] { flex: 1; height: 4px; -webkit-appearance: none; background: rgba(126,160,230,0.25); border-radius: 2px; outline: none; }
-.slider-wrap input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #ffd75e; cursor: pointer; }
-.limit-hint { font-size: 10px; color: #6b7a9e; text-align: center; margin-top: 2px; }
+#viewport.collide::after { opacity:1; animation:collideGlow .8s ease-in-out infinite alternate; }
+@keyframes collideGlow { from { opacity:.62; } to { opacity:1; } }
 
-/* ---------------------------------------------------------------- 工件控制 */
-#workpiece-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(126,160,230,0.15); }
-.wp-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
-.wp-row label { flex: 0 0 56px; color: #9fb0d4; }
-.wp-row input { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(126,160,230,0.3); background: rgba(20,30,55,0.8); color: #e8eefc; font-size: 12px; }
-.wp-row input[type=checkbox] { flex: 0 0 auto; width: auto; }
-
-/* ---------------------------------------------------------------- 底部工具栏 */
-#toolbar {
-  position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; z-index: 10;
-}
-#toolbar button {
-  padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: 13px;
-  color: #dfe8ff; background: rgba(28,40,72,0.72); border: 1px solid rgba(126,160,230,0.32);
-  transition: background 0.12s;
-}
-#toolbar button:hover { background: rgba(44,62,108,0.86); }
-#toolbar button.primary { background: linear-gradient(180deg, rgba(255,215,94,0.9), rgba(233,178,40,0.9)); color: #23200c; border-color: #ffe9a8; font-weight: 700; }
-#toolbar button.danger { border-color: rgba(255,120,110,0.42); color: #ffc9c2; }
-
-/* ---------------------------------------------------------------- 图例 */
+/* 左侧图例 */
 #legend {
-  position: fixed; left: 16px; top: 64px; padding: 10px 14px; border-radius: 10px;
-  background: rgba(12,20,40,0.72); border: 1px solid rgba(126,160,230,0.18);
-  font-size: 11px; line-height: 1.7; z-index: 10; pointer-events: none;
+  position:absolute; left:14px; top:14px; z-index:5; pointer-events:none; width:278px;
+  padding:10px 12px 9px; border-radius:6px; backdrop-filter:blur(6px);
+  background:rgba(247,250,251,.88); border:1px solid rgba(165,183,191,.88);
+  box-shadow:0 3px 12px rgba(24,40,48,.13);
 }
-.legend-item { display: flex; align-items: center; gap: 6px; }
-.legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+.legend-title { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; font-size:10px; font-weight:800; letter-spacing:1.1px; color:#40525a; }
+.legend-title span { font-size:9px; color:#7c8d95; letter-spacing:.8px; font-weight:600; }
+.legend-row { display:flex; align-items:center; gap:7px; font-size:11px; line-height:1.8; color:#32434b; }
+.legend-row b { font-family:Consolas,monospace; font-size:10.5px; color:#1e2d34; margin-right:2px; }
+.legend-dot { flex:0 0 9px; width:9px; height:9px; border-radius:2px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.16); }
+.legend-note { margin-top:5px; padding-top:5px; border-top:1px dashed #bfccd2; font-size:10px; line-height:1.6; color:#65777f; }
+
+/* 视角按钮 */
+#viewbar { position:absolute; right:12px; top:12px; z-index:6; display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end; max-width:540px; }
+.view-btn {
+  padding:6px 10px; border-radius:4px; border:1px solid #acbbc2; cursor:pointer;
+  background:rgba(249,251,252,.88); color:#2d3d45; font-size:11px; font-weight:700; letter-spacing:.3px;
+  backdrop-filter:blur(6px); box-shadow:0 1px 3px rgba(20,35,43,.12); transition:all .12s;
+}
+.view-btn:hover { background:#fff; border-color:#889da6; }
+.view-btn.active { background:#2c3941; color:#fff; border-color:#202b31; }
+.view-btn.toggle-on { color:#6f5000; border-color:#d7aa39; background:#fff6dd; }
+
+/* 悬浮提示 */
+#toast {
+  position:absolute; left:50%; bottom:56px; transform:translate(-50%,10px); z-index:12;
+  max-width:560px; padding:10px 16px; border-radius:5px; pointer-events:none;
+  background:rgba(28,39,45,.94); color:#f0f5f6; border-left:4px solid var(--yellow);
+  font-size:12px; line-height:1.65; white-space:pre-line; opacity:0;
+  box-shadow:0 8px 26px rgba(0,0,0,.32); transition:opacity .2s, transform .2s;
+}
+#toast.show { opacity:1; transform:translate(-50%,0); }
+#toast.ok { border-left-color:#22b378; }
+#toast.error { border-left-color:#e23a2e; }
+
+/* ---------------------------------------------------------------- 右侧 HMI */
+#panel {
+  flex:0 0 372px; width:372px; display:flex; flex-direction:column; position:relative; z-index:10;
+  background:linear-gradient(#eef2f4,#e5ebee); border-left:1px solid #a9b7bd;
+  box-shadow:-5px 0 16px rgba(24,40,48,.13);
+}
+.panel-head {
+  flex:0 0 44px; height:44px; display:flex; align-items:center; justify-content:space-between;
+  padding:0 13px; color:#f5f8f9; border-bottom:3px solid var(--yellow);
+  background:linear-gradient(180deg,#303d44,#202a30);
+}
+.panel-head .ph-title { font-size:12.5px; font-weight:800; letter-spacing:1.1px; }
+.panel-head .ph-title span { color:var(--yellow); }
+.panel-head .ph-sub { font-size:9px; font-weight:700; color:#9db0b8; letter-spacing:.9px; }
+.panel-body { flex:1 1 auto; overflow-y:auto; padding:8px 10px 3px; }
+.panel-body::-webkit-scrollbar { width:6px; }
+.panel-body::-webkit-scrollbar-track { background:#dfe7ea; }
+.panel-body::-webkit-scrollbar-thumb { background:#aab9c0; border-radius:3px; }
+
+.sec-title { display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 4px; padding-bottom:2px; border-bottom:1px solid #c0ccd2; }
+.sec-title:first-child { margin-top:0; }
+.sec-title .cn { display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:800; color:#28363d; letter-spacing:.3px; }
+.sec-title .cn::before { content:""; width:3px; height:11px; border-radius:1px; background:var(--sec,#e0a200); }
+.sec-title .en { font-size:9px; font-weight:700; color:#75868e; letter-spacing:1px; }
+
+/* 轴卡片 */
+.axis {
+  position:relative; overflow:hidden; margin-bottom:5px; padding:6px 9px 5px 12px;
+  border-radius:5px; border:1px solid #c9d3d7;
+  background:linear-gradient(180deg,#ffffff,#f8fbfb);
+  box-shadow:0 1px 2px rgba(30,45,52,.07);
+}
+.axis::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--accent,#e0a200); }
+.axis-top { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.axis-key {
+  display:inline-grid; place-items:center; min-width:27px; height:19px; padding:0 4px;
+  border-radius:3px; background:#2c3940; color:#f5f8f9;
+  font-family:Consolas,"SFMono-Regular",monospace; font-size:11px; font-weight:800;
+  box-shadow:inset 0 -2px 0 var(--accent,#e0a200);
+}
+.axis-name { font-size:12px; font-weight:700; color:#26353c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.axis-pos {
+  margin-left:auto; display:inline-flex; align-items:baseline; white-space:nowrap;
+  font-family:Consolas,"SFMono-Regular",monospace; font-size:16px; font-weight:800;
+  font-variant-numeric:tabular-nums; line-height:1; color:#0d6b74; letter-spacing:.2px;
+}
+.axis-pos i { font-style:normal; font-size:9.5px; font-weight:700; color:#6c7e86; margin-left:2px; letter-spacing:0; }
+.axis-ctl { display:flex; align-items:center; gap:6px; }
+.jog-btn {
+  flex:0 0 28px; height:24px; border-radius:4px; border:1px solid #34454e; cursor:pointer;
+  background:linear-gradient(#495960,#334249); color:#fff; font-size:14px; font-weight:800; line-height:1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16); transition:all .1s;
+}
+.jog-btn:hover { background:linear-gradient(#36464e,#243138); }
+.jog-btn:active { background:linear-gradient(#e5ad05,#cb9600); color:#241c00; transform:translateY(1px); }
+.axis input[type=range] {
+  --p:0%; flex:1 1 auto; min-width:0; height:16px; margin:0; padding:0;
+  -webkit-appearance:none; appearance:none; background:transparent; outline:none; cursor:pointer;
+}
+.axis input[type=range]::-webkit-slider-runnable-track {
+  height:5px; border-radius:3px; border:1px solid #b5c3c9;
+  background:linear-gradient(90deg,var(--accent,#e0a200) 0%, var(--accent,#e0a200) var(--p), #ccd7db var(--p), #ccd7db 100%);
+}
+.axis input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:15px; height:15px; margin-top:-6px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffffff,#f4b400 58%,#b98700 100%);
+  border:2px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.35), 0 0 0 1px #b58a16;
+}
+.axis-meta { display:flex; justify-content:space-between; margin-top:1px; font-size:9px; color:#829299; letter-spacing:.2px; }
+.axis[data-axis="X"] { --accent:#e0a200; }
+.axis[data-axis="T"] { --accent:#0f8c9b; }
+.axis[data-axis="Y1"], .axis[data-axis="Z1"] { --accent:#df8720; }
+.axis[data-axis="Y2"], .axis[data-axis="Z2"] { --accent:#2f7fa8; }
+
+/* 工件卡 */
+.wp-card {
+  margin-bottom:3px; padding:6px 9px 7px; border-radius:5px; border:1px solid #c9d3d7;
+  background:linear-gradient(180deg,#ffffff,#f8fbfb); box-shadow:0 1px 2px rgba(30,45,52,.07);
+}
+.wp-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:5px; font-size:11.5px; font-weight:800; color:#26353c; }
+.wp-switch { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:600; color:#3d4d55; cursor:pointer; }
+.wp-switch input { width:15px; height:15px; accent-color:#0f8c9b; cursor:pointer; }
+.wp-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px 6px; }
+.wp-field { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.wp-field label { font-size:9.5px; font-weight:700; color:#6c7d85; letter-spacing:.3px; }
+.wp-field input {
+  width:100%; height:23px; padding:0 6px; border-radius:4px; border:1px solid #c0ccd1;
+  background:#f5f8f9; color:#203037; font-family:Consolas,monospace; font-size:11.5px; font-weight:700; outline:none;
+}
+.wp-field input:focus { border-color:#0f8c9b; background:#fff; box-shadow:0 0 0 2px rgba(15,140,155,.14); }
+
+/* 底部动作键 */
+.panel-actions {
+  flex:0 0 auto; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:7px 10px 9px;
+  background:linear-gradient(#edf1f3,#e2e8eb); border-top:1px solid #c0ccd2;
+}
+.panel-actions button {
+  height:30px; border-radius:5px; cursor:pointer; font-size:11.5px; font-weight:800; letter-spacing:.4px;
+  color:#25343b; border:1px solid #96a7ae;
+  background:linear-gradient(#fdfefe,#e7edef);
+  box-shadow:0 1px 2px rgba(30,45,52,.13), inset 0 1px 0 rgba(255,255,255,.75);
+  transition:all .12s;
+}
+.panel-actions button:hover { background:#fff; border-color:#7c9199; }
+.panel-actions button:active { transform:translateY(1px); }
+.panel-actions .act-home {
+  grid-column:1 / -1; color:#2a2000; border-color:#c18e00;
+  background:linear-gradient(#ffd34d,#efb200);
+  box-shadow:0 2px 4px rgba(160,120,0,.25), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.panel-actions .act-home:hover { background:linear-gradient(#ffdc73,#f7bf14); }
+.panel-actions .act-quit { color:#8e2a22; border-color:#c4a4a1; background:linear-gradient(#fff8f7,#f3e8e7); }
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <div class="brand-mark">DS</div>
+      <div class="brand-text">
+        <div class="title">双轴精密划片机 · 3D 数字孪生</div>
+        <div class="sub">DUAL SPINDLE DICING SAW · DIGITAL TWIN</div>
+      </div>
+    </div>
+    <div class="hdr-chips">
+      <div class="hdr-chip">机型 <b>DS-6362</b></div>
+      <div class="hdr-chip">X 进给 <b>0–700 mm</b></div>
+      <div class="hdr-chip">Y1 / Y2 <b>0–560 mm</b></div>
+      <div class="hdr-chip">吸盘 <b>12″ · Φ300 mm</b></div>
+      <div class="hdr-chip">切割龙门 <b>X ≈ 600 mm</b></div>
+    </div>
+    <div class="hdr-right">
+      <div id="collisionBadge"><span class="dot"></span><span id="collisionText">系统就绪 · 无干涉</span></div>
+    </div>
+  </header>
 
-<div id="topbar">
-  <div>
-    <div class="title">双轴划片机 3D 模拟</div>
-    <div class="sub">X / Y1 / Y2 / Z1 / Z2 / T · 实时干涉高亮</div>
+  <div id="main">
+    <section id="viewport">
+      <canvas id="scene"></canvas>
+      <div id="legend">
+        <div class="legend-title">AXIS MAP · 轴系布局 <span>面向切割区</span></div>
+        <div class="legend-row"><span class="legend-dot" style="background:#e0a200"></span><b>X</b> 工作盘进给 · 进料 0 → 切割 600 → 700</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#df8720"></span><b>Y1</b> 右侧主轴定位 · 0 最右，向中央增大</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#2f7fa8"></span><b>Y2</b> 左侧主轴定位 · 0 最左，向中央增大</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#0f8c9b"></span><b>T</b> 吸盘回转台 · 装在 X 工作盘上</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#df8720"></span><b>Z1/Z2</b> 切深 · Z≈22 mm 触盘</div>
+        <div class="legend-note">12″ 吸盘（Φ300）· 默认晶圆 R150 mm<br>拖拽旋转 · 滚轮缩放 · 双击复位视角<br>干涉发生：部件变红 + 红色线框 · 顶部报警</div>
+      </div>
+      <div id="viewbar">
+        <button class="view-btn active" data-view="iso">斜视</button>
+        <button class="view-btn" data-view="front">正视</button>
+        <button class="view-btn" data-view="top">俯视</button>
+        <button class="view-btn" data-view="side">侧视</button>
+        <button class="view-btn toggle-on" id="btnTags">3D 轴标</button>
+      </div>
+      <div id="toast"></div>
+    </section>
+
+    <aside id="panel">
+      <div class="panel-head">
+        <div class="ph-title">AXIS CONTROL <span>/ 六轴控制</span></div>
+        <div class="ph-sub">SERVO JOG · mm / deg</div>
+      </div>
+      <div class="panel-body" id="panelBody"></div>
+      <div class="panel-actions">
+        <button class="act-home" id="btnHome">⌂ 全轴回零</button>
+        <button id="btnCheckCollision">⚠ 干涉检测</button>
+        <button class="act-quit" id="btnQuit">✕ 退出</button>
+      </div>
+    </aside>
   </div>
-  <div id="collisionBadge">✓ 无干涉</div>
-</div>
-
-<div id="legend">
-  <div class="legend-item"><span class="legend-dot" style="background:#8899bb"></span> 机架/导轨</div>
-  <div class="legend-item"><span class="legend-dot" style="background:#c0a060"></span> 切割头/刀片</div>
-  <div class="legend-item"><span class="legend-dot" style="background:#4488cc"></span> 工作台/工件</div>
-  <div class="legend-item"><span class="legend-dot" style="background:#ff4444"></span> 干涉冲突</div>
-</div>
-
-<div id="panel"></div>
-
-<div id="toolbar">
-  <button class="primary" id="btnHome">⌂ 全轴回零</button>
-  <button id="btnCheckCollision">⚠ 干涉检测</button>
-  <button class="danger" id="btnQuit">✕ 退出</button>
 </div>
 
 <script>
 /* ============================================================================
- * 双轴划片机 3D 模拟 —— 前端逻辑
+ * 双轴划片机 3D 数字孪生 —— 前端逻辑
  *
- * 分工：轴位置与干涉判定都在仓颉侧（DicingMachine），本页只经 invoke 调命令、
- * 拿回新状态后驱动 three.js 动画。页面另有一份**本地 AABB 实时高亮**（逐帧算，
- * 不等命令往返），但「权威判定」以 machine:checkCollision 为准。
+ * 分工：轴位置 / 限位 / 权威干涉判定都在仓颉侧（DicingMachine）。
+ * 本页只经 invoke 调命令，拿回状态后驱动 three.js；页面另有一份同口径的本地 AABB
+ * 做即时高亮，权威结论以 machine:checkCollision 为准。
  *
- * three.js 经 addInitScript() 在 document-start 注入（window.THREE 直接可用），
- * 理由见 src/main.cj 注释——页面是 NavigateToString 内联来源，相对 src 与 ESM 都不成立。
+ * 新版世界坐标（与后端 coupled）：
+ *   面向切割区（相机在 +Z 侧看向 -Z）：
+ *     · 屏幕左 = 世界 -X = Y2 侧（左侧主轴），屏幕右 = +X = Y1 侧（右侧主轴）；
+ *     · 世界 +Z 朝向操作者 / 进料端，X 增大 = 世界 Z 减小（向切割区深入）；
+ *     · X 工作盘 world z = xCutZone - X（X=0 在 z=600 进料区，X=600 到 z=0 龙门）；
+ *     · Y1 world x = +yStroke/2 - Y1（0 最右）；Y2 world x = -yStroke/2 + Y2（0 最左）；
+ *     · Z 切深向下 = 世界 -Y；T 绕世界 Y 轴旋转。
+ *   three.js r160 由 addInitScript() 在 document-start 注入（window.THREE 直接可用）。
  * ========================================================================== */
 
 // ---------------------------------------------------------------- 桥接
@@ -155,26 +321,46 @@ function invoke(cmd, args) { return bridge.invoke(cmd, args || {}); }
 function report(line) { invoke("report", { line: line }); }
 
 // ---------------------------------------------------------------- 全局状态
-var machineConfig = null;   // { geometry, state, selfCheck }
-var axisUI = {};             // { name: { slider, posLabel, group } }
-var scene, camera, renderer, controls;
-var machineGroup;             // 整机根节点
-var parts = {};               // { blade1, carriage1, wafer, ... } three.js 对象引用
-var collisionMeshes = [];     // 当前高亮的干涉包围盒 mesh（每帧重建）
+var machineConfig = null;     // { geometry, state, selfCheck }
+var currentState = null;      // 当前权威状态（axes / workpiece）
+var axisUI = {};              // name -> { posLabel, slider, card, min, max }
+var scene, camera, renderer;
+var machineGroup;
+var parts = {};               // 关键部件引用（tableGroup / carriage1 / blade1 ...）
+var ownerMeshes = {};         // owner -> [mesh]，用于冲突部件整组变红
+var highlightedMeshes = [];
+var matHighlight = null;
+var spriteLabels = [];        // 3D 轴标 sprite 集合
+var labelsVisible = true;
+var consoleCanvas, consoleCtx, consoleTex;
+var currentPairs = [];        // 当前干涉对 owner 列表（本地实时计算）
+var collisionOverlayPool = [];
+var towerMatsRef = null;      // 三色信号灯塔材质（碰撞时切换灯色）
+var viewportEl, canvasEl, bridgeEl;
+var toastTimer = null;
+var sliderTimers = {};
 var selfCheckMode = false;
 
-// 颜色常量
-var COL_FRAME = 0x8899bb;
-var COL_HEAD = 0xc0a060;
-var COL_BLADE = 0xd4af37;
-var COL_TABLE = 0x4488cc;
-var COL_WAFER = 0x66bbee;
-var COL_COLLIDE = 0xff4444;
+// 相机轨道 / 预设
+var orbit = { target: new THREE.Vector3(-110, 18, 170), theta: 0.42, phi: 1.24, radius: 2190 };
+var camTween = null;
+var VIEW_PRESETS = {
+  iso:   { target: [-110, 18, 170], theta: 0.42, phi: 1.24, radius: 2190 },
+  front: { target: [-80, 20, 185],  theta: 0.06, phi: 1.34, radius: 2020 },
+  top:   { target: [-60, -5, 185],  theta: 0.05, phi: 0.52, radius: 2340 },
+  side:  { target: [-40, 25, 175],  theta: 1.12, phi: 1.28, radius: 2080 }
+};
+
+// HMI 颜色（与 CSS 对应）
+var AXIS_ACCENTS = {
+  X: "#e0a200", T: "#0f8c9b", Y1: "#df8720", Z1: "#df8720", Y2: "#2f7fa8", Z2: "#2f7fa8"
+};
 
 // ---------------------------------------------------------------- 初始化
 waitForBridge(function() {
   invoke("machine:config").then(function(cfg) {
     machineConfig = cfg;
+    currentState = cfg.state;
     selfCheckMode = cfg.selfCheck === true;
     buildScene(cfg.geometry);
     buildAxisPanel(cfg.state);
@@ -183,235 +369,1120 @@ waitForBridge(function() {
     else report("page ready");
   }).catch(function(e) {
     report("FAIL machine:config " + e);
+    showToast("机器配置加载失败：" + e, "error");
   });
 });
 
+// ---------------------------------------------------------------- 画布纹理工具
+function texCanvas(w, h, draw) {
+  var c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  var ctx = c.getContext("2d");
+  draw(ctx, w, h);
+  var t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (renderer && renderer.capabilities) {
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
+  return t;
+}
+
+function makeBackdropTexture() {
+  return texCanvas(16, 512, function(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0.00, "#f5f8fa");
+    g.addColorStop(0.42, "#e8eff2");
+    g.addColorStop(0.72, "#d6e2e8");
+    g.addColorStop(1.00, "#c6d4db");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
 // ---------------------------------------------------------------- 3D 场景
 function buildScene(geo) {
-  var canvas = document.getElementById("scene");
-  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(window.devicePixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  viewportEl = document.getElementById("viewport");
+  canvasEl = document.getElementById("scene");
+  var w = Math.max(320, viewportEl.clientWidth || window.innerWidth - 372);
+  var h = Math.max(240, viewportEl.clientHeight || window.innerHeight - 58);
+
+  renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0e1a);
-  scene.fog = new THREE.Fog(0x0a0e1a, 400, 900);
+  scene.background = makeBackdropTexture();
 
-  camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 2000);
-  camera.position.set(220, 180, 280);
-  camera.lookAt(0, 40, 0);
+  camera = new THREE.PerspectiveCamera(38, w / h, 4, 7000);
+  setupOrbit(canvasEl);
+  updateCamera();
 
-  // 轨道控制（手写简化版，不依赖 OrbitControls 额外文件）
-  setupOrbit(canvas);
+  // 灯光：主光 + 半球环境光 + 补光 / 轮廓光
+  var hemi = new THREE.HemisphereLight(0xffffff, 0x8fa0a8, 0.9);
+  scene.add(hemi);
 
-  // 灯光
-  var ambient = new THREE.AmbientLight(0x334466, 0.6);
-  scene.add(ambient);
-  var dir = new THREE.DirectionalLight(0xffeedd, 0.9);
-  dir.position.set(150, 250, 100);
-  dir.castShadow = true;
-  dir.shadow.mapSize.set(1024, 1024);
-  dir.shadow.camera.left = -200; dir.shadow.camera.right = 200;
-  dir.shadow.camera.top = 200; dir.shadow.camera.bottom = -200;
-  scene.add(dir);
-  var fill = new THREE.DirectionalLight(0x6688cc, 0.4);
-  fill.position.set(-100, 100, -150);
+  var key = new THREE.DirectionalLight(0xfff7e8, 2.35);
+  key.position.set(780, 1350, 1080);
+  key.target.position.set(0, 20, 190);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 200;
+  key.shadow.camera.far = 3400;
+  key.shadow.camera.left = -900;
+  key.shadow.camera.right = 900;
+  key.shadow.camera.top = 900;
+  key.shadow.camera.bottom = -900;
+  key.shadow.bias = -0.00035;
+  key.shadow.normalBias = 0.55;
+  scene.add(key);
+  scene.add(key.target);
+
+  var fill = new THREE.DirectionalLight(0xb9d7e6, 0.75);
+  fill.position.set(-820, 620, 520);
   scene.add(fill);
 
-  // 地面网格
-  var grid = new THREE.GridHelper(600, 30, 0x223355, 0x1a2540);
-  grid.position.y = -10;
-  scene.add(grid);
+  var rim = new THREE.DirectionalLight(0xffffff, 0.55);
+  rim.position.set(180, 520, -960);
+  scene.add(rim);
+
+  buildFloor();
 
   machineGroup = new THREE.Group();
+  machineGroup.name = "machine";
   scene.add(machineGroup);
-  buildMachine(geo);
 
-  window.addEventListener("resize", function() {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+  matHighlight = new THREE.MeshStandardMaterial({
+    color: 0xe23a2e, emissive: 0x8f130a, emissiveIntensity: 0.85, roughness: 0.32, metalness: 0.25
   });
 
+  buildMachine(geo);
+  buildCollisionOverlayPool();
+
+  window.addEventListener("resize", onViewportResize);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(onViewportResize).observe(viewportEl); } catch (e) {}
+  }
   animate();
 }
 
-function setupOrbit(canvas) {
-  var isDragging = false, prevX = 0, prevY = 0;
-  var theta = 0.7, phi = 0.9, radius = 380;
-  function updateCam() {
-    camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
-    camera.position.y = radius * Math.cos(phi);
-    camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
-    camera.lookAt(0, 40, 0);
+function onViewportResize() {
+  if (!renderer || !viewportEl) return;
+  var w = Math.max(320, viewportEl.clientWidth);
+  var h = Math.max(240, viewportEl.clientHeight);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function buildFloor() {
+  // 地面（浅色环氧地坪）+ 接触阴影 + 淡网格 + 黄色安全围线
+  var groundMat = new THREE.MeshStandardMaterial({ color: 0xdde6ea, roughness: 0.94, metalness: 0.0 });
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -96;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  var grid = new THREE.GridHelper(2800, 56, 0xa9bac2, 0xc4d2d9);
+  grid.position.set(0, -95.8, 220);
+  if (grid.material) {
+    grid.material.transparent = true;
+    grid.material.opacity = 0.32;
+    grid.material.depthWrite = false;
   }
-  updateCam();
-  canvas.addEventListener("mousedown", function(e) { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
-  window.addEventListener("mouseup", function() { isDragging = false; });
-  window.addEventListener("mousemove", function(e) {
-    if (!isDragging) return;
-    theta += (e.clientX - prevX) * 0.005;
-    phi = Math.max(0.2, Math.min(Math.PI - 0.2, phi - (e.clientY - prevY) * 0.005));
-    prevX = e.clientX; prevY = e.clientY;
-    updateCam();
+  scene.add(grid);
+
+  // 地面黄色安全边界线（围绕设备占地）
+  var lineMat = new THREE.MeshStandardMaterial({ color: 0xdfa600, roughness: 0.72, metalness: 0.05 });
+  var edge = 8;
+  var x0 = -625, x1 = 625, z0 = -425, z1 = 890;
+  function strip(w, d, x, z) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), lineMat);
+    m.position.set(x, -95.3, z);
+    m.receiveShadow = true;
+    scene.add(m);
+  }
+  strip(x1 - x0, edge, 0, z0);
+  strip(x1 - x0, edge, 0, z1);
+  strip(edge, z1 - z0, x0, (z0 + z1) / 2);
+  strip(edge, z1 - z0, x1, (z0 + z1) / 2);
+
+  // 柔和接触阴影（径向渐变平面，增强落地感）
+  var shadowTex = texCanvas(256, 256, function(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    var g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w / 2);
+    g.addColorStop(0, "rgba(20,32,40,0.42)");
+    g.addColorStop(0.55, "rgba(20,32,40,0.24)");
+    g.addColorStop(1, "rgba(20,32,40,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
   });
+  var shadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1820, 1640),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.68, depthWrite: false })
+  );
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.set(0, -95.45, 240);
+  scene.add(shadowPlane);
+}
+
+function setupOrbit(canvas) {
+  var dragging = false, prevX = 0, prevY = 0, pointerId = null;
+
+  function updateCamera() {
+    if (!camera) return;
+    var sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
+    camera.position.set(
+      orbit.target.x + orbit.radius * sp * Math.sin(orbit.theta),
+      orbit.target.y + orbit.radius * cp,
+      orbit.target.z + orbit.radius * sp * Math.cos(orbit.theta)
+    );
+    camera.lookAt(orbit.target);
+  }
+  window.updateCamera = updateCamera;
+
+  canvas.addEventListener("pointerdown", function(e) {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    dragging = true; prevX = e.clientX; prevY = e.clientY;
+    pointerId = e.pointerId;
+    camTween = null;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener("pointermove", function(e) {
+    if (!dragging) return;
+    var dx = e.clientX - prevX, dy = e.clientY - prevY;
+    prevX = e.clientX; prevY = e.clientY;
+    orbit.theta -= dx * 0.0052;
+    orbit.phi = Math.max(0.22, Math.min(1.52, orbit.phi - dy * 0.0042));
+    updateCamera();
+  });
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    try { if (pointerId !== null) canvas.releasePointerCapture(pointerId); } catch (err) {}
+    pointerId = null;
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
   canvas.addEventListener("wheel", function(e) {
-    radius = Math.max(100, Math.min(800, radius + e.deltaY * 0.5));
-    updateCam();
+    e.preventDefault();
+    orbit.radius = Math.max(720, Math.min(3000, orbit.radius + e.deltaY * 0.9));
+    camTween = null;
+    updateCamera();
+  }, { passive: false });
+  canvas.addEventListener("dblclick", function() { flyToPreset("iso"); });
+
+  // 视角预设按钮 + 表达式：飞行到目标视角
+  window.flyToPreset = function(name) {
+    var p = VIEW_PRESETS[name] || VIEW_PRESETS.iso;
+    camTween = {
+      t0: performance.now(), dur: 480,
+      from: { x: orbit.target.x, y: orbit.target.y, z: orbit.target.z, theta: orbit.theta, phi: orbit.phi, radius: orbit.radius },
+      to: { x: p.target[0], y: p.target[1], z: p.target[2], theta: p.theta, phi: p.phi, radius: p.radius }
+    };
+    document.querySelectorAll("#viewbar .view-btn[data-view]").forEach(function(b) {
+      b.classList.toggle("active", b.dataset.view === name);
+    });
+  };
+  window.stepCamTween = function(now) {
+    if (!camTween) return;
+    var t = Math.min(1, (now - camTween.t0) / camTween.dur);
+    var e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    var a = camTween.from, b = camTween.to;
+    orbit.target.set(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, a.z + (b.z - a.z) * e);
+    orbit.theta = a.theta + (b.theta - a.theta) * e;
+    orbit.phi = a.phi + (b.phi - a.phi) * e;
+    orbit.radius = a.radius + (b.radius - a.radius) * e;
+    if (t >= 1) camTween = null;
+    updateCamera();
+  };
+}
+
+// ---------------------------------------------------------------- 建模辅助
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function addBox(parent, w, h, d, x, y, z, material, opt) {
+  opt = opt || {};
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z);
+  if (opt.rotation) m.rotation.set(opt.rotation[0], opt.rotation[1], opt.rotation[2]);
+  if (opt.rotY) m.rotation.y = opt.rotY;
+  m.castShadow = opt.noCast !== true;
+  m.receiveShadow = opt.receiveShadow !== false;
+  parent.add(m);
+  return m;
+}
+
+function addCyl(parent, rTop, rBot, h, x, y, z, material, opt) {
+  opt = opt || {};
+  var geo = new THREE.CylinderGeometry(rTop, rBot, h, opt.seg || 32, 1, opt.open === true, opt.thetaStart, opt.thetaLength);
+  var m = new THREE.Mesh(geo, material);
+  if (opt.axis === "x") m.rotation.z = Math.PI / 2;
+  else if (opt.axis === "z") m.rotation.x = Math.PI / 2;
+  if (opt.rotation) m.rotation.set(opt.rotation[0], opt.rotation[1], opt.rotation[2]);
+  m.position.set(x, y, z);
+  m.castShadow = opt.noCast !== true;
+  m.receiveShadow = opt.receiveShadow !== false;
+  parent.add(m);
+  return m;
+}
+
+function addTorus(parent, radius, tube, x, y, z, material, opt) {
+  opt = opt || {};
+  var geo = new THREE.TorusGeometry(radius, tube, opt.rs || 10, opt.seg || 64, opt.arc || Math.PI * 2);
+  var m = new THREE.Mesh(geo, material);
+  if (opt.axis === "y") m.rotation.x = Math.PI / 2;
+  else if (opt.axis === "x") m.rotation.y = Math.PI / 2;
+  m.position.set(x, y, z);
+  m.castShadow = opt.noCast !== true;
+  m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+
+function addTube(parent, pts, radius, material, opt) {
+  opt = opt || {};
+  var curve = new THREE.CatmullRomCurve3(pts.map(function(p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
+  var geo = new THREE.TubeGeometry(curve, opt.tubularSegments || 24, radius, opt.radialSegments || 8, false);
+  var m = new THREE.Mesh(geo, material);
+  m.castShadow = opt.noCast !== true;
+  m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+
+function addLabelPlane(parent, tex, w, h, x, y, z, opt) {
+  opt = opt || {};
+  var mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide
+  });
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z);
+  if (opt.rotation) m.rotation.set(opt.rotation[0], opt.rotation[1], opt.rotation[2]);
+  m.renderOrder = opt.renderOrder || 2;
+  parent.add(m);
+  return m;
+}
+
+function markOwner(obj, owner) {
+  if (!ownerMeshes[owner]) ownerMeshes[owner] = [];
+  obj.traverse(function(child) {
+    if (child.isMesh && !child.userData.owner) {
+      child.userData.owner = owner;
+      child.userData.baseMaterial = child.material;
+      ownerMeshes[owner].push(child);
+    }
   });
 }
 
+function makeAxisSprite(text, accent) {
+  var tex = texCanvas(360, 88, function(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    roundRectPath(ctx, 8, 8, w - 16, h - 16, 18);
+    ctx.fillStyle = "rgba(24,35,41,0.88)";
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.fillRect(22, 20, 8, h - 40);
+    ctx.fillStyle = "#f4f8f9";
+    ctx.font = '700 34px "Segoe UI","Microsoft YaHei",Arial,sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 44, h / 2 + 2);
+  });
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false
+  }));
+  sp.renderOrder = 60;
+  spriteLabels.push(sp);
+  return sp;
+}
+
+// ---------------------------------------------------------------- 画布贴图
+function makeHazardTexture() {
+  var t = texCanvas(128, 32, function(ctx, w, h) {
+    ctx.fillStyle = "#f1b400";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#1c2429";
+    for (var x = -34; x < w + 34; x += 34) {
+      ctx.beginPath();
+      ctx.moveTo(x, h);
+      ctx.lineTo(x + 17, h);
+      ctx.lineTo(x + 17 + h, 0);
+      ctx.lineTo(x + h, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(7, 1);
+  return t;
+}
+
+function makeBrandTexture() {
+  return texCanvas(1024, 128, function(ctx, w, h) {
+    ctx.fillStyle = "#222c31";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#f1b400";
+    ctx.fillRect(0, 0, 16, h);
+    ctx.fillRect(16, 0, w - 16, 6);
+    ctx.fillStyle = "#f4f8f9";
+    ctx.font = '800 58px "Segoe UI",Arial,sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.fillText("DS-6362", 42, 48);
+    ctx.fillStyle = "#9fb1b9";
+    ctx.font = '700 24px "Segoe UI",Arial,sans-serif';
+    ctx.fillText("DUAL SPINDLE PRECISION DICING SAW", 330, 62);
+    ctx.fillStyle = "#f1b400";
+    ctx.fillRect(330, 86, 540, 4);
+    ctx.fillStyle = "#6f838c";
+    ctx.font = '600 18px Consolas,monospace';
+    ctx.fillText("X 0-700 mm   Y1(R)/Y2(L) 0-560 mm   12\" CHUCK", 330, 108);
+  });
+}
+
+function makeXPlateTexture() {
+  return texCanvas(512, 64, function(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#1f2a30";
+    roundRectPath(ctx, 2, 4, w - 4, h - 8, 6);
+    ctx.fill();
+    ctx.fillStyle = "#f1b400";
+    ctx.fillRect(12, 14, 6, h - 28);
+    ctx.fillStyle = "#dfe9ec";
+    ctx.font = '700 28px Consolas,monospace';
+    ctx.textBaseline = "middle";
+    ctx.fillText("X FEED 0-700   LOAD 0 > CUT 600", 34, h / 2 + 1);
+  });
+}
+
+function makeCautionTexture() {
+  return texCanvas(256, 96, function(ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#f1b400";
+    roundRectPath(ctx, 2, 2, w - 4, h - 4, 8);
+    ctx.fill();
+    ctx.strokeStyle = "#1c2429";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = "#1c2429";
+    ctx.beginPath();
+    ctx.moveTo(36, 16); ctx.lineTo(66, 72); ctx.lineTo(6, 72); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f1b400";
+    ctx.fillRect(34, 34, 4, 22);
+    ctx.beginPath(); ctx.arc(36, 64, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#1c2429";
+    ctx.font = '800 28px "Segoe UI",Arial,sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.fillText("CAUTION", 84, 36);
+    ctx.font = '700 20px Consolas,monospace';
+    ctx.fillText("HIGH SPEED SPINDLE", 84, 66);
+  });
+}
+
+function makeWaferTopTexture() {
+  return texCanvas(512, 512, function(ctx, w, h) {
+    var g = ctx.createRadialGradient(256, 232, 18, 256, 256, 252);
+    g.addColorStop(0.0, "#69bfd4");
+    g.addColorStop(0.55, "#3f9ab4");
+    g.addColorStop(1.0, "#2b7891");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // 晶粒网格（细网格 + 主分区）
+    var i;
+    for (i = 1; i < 16; i++) {
+      var p = i * 32;
+      ctx.strokeStyle = "rgba(214,244,252,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+    }
+    for (i = 1; i < 4; i++) {
+      var q = i * 128;
+      ctx.strokeStyle = "rgba(228,250,255,0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(q, 0); ctx.lineTo(q, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, q); ctx.lineTo(w, q); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(235,252,255,0.85)";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(256, 256, 240, 0, Math.PI * 2); ctx.stroke();
+
+    // 非对称方向标记：亮黄径向带 + 箭头 + 边缘缺口
+    ctx.save();
+    ctx.translate(256, 256);
+    ctx.strokeStyle = "#ffe26a";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -216); ctx.stroke();
+    ctx.fillStyle = "#ffe26a";
+    ctx.beginPath(); ctx.moveTo(-16, -202); ctx.lineTo(16, -202); ctx.lineTo(0, -238); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(18,48,62,0.9)";
+    ctx.fillRect(-11, -252, 22, 20);
+    ctx.fillStyle = "#ffe26a";
+    ctx.fillRect(-5, -248, 10, 14);
+    // 副方向短线（不对称）
+    ctx.strokeStyle = "rgba(230,250,255,0.75)";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(182, 110); ctx.stroke();
+    ctx.restore();
+
+    // 中心定位圆点
+    ctx.fillStyle = "rgba(15,42,55,0.55)";
+    ctx.beginPath(); ctx.arc(256, 256, 12, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+// ---------------------------------------------------------------- 材质与整机
 function buildMachine(geo) {
-  // 坐标系：机器X→世界X，机器Y→世界Z，机器Z(切深向下)→世界-Y，T→绕世界Y旋转
-  var matFrame = new THREE.MeshStandardMaterial({ color: COL_FRAME, metalness: 0.6, roughness: 0.4 });
-  var matHead = new THREE.MeshStandardMaterial({ color: COL_HEAD, metalness: 0.7, roughness: 0.3 });
-  var matBlade = new THREE.MeshStandardMaterial({ color: COL_BLADE, metalness: 0.9, roughness: 0.2 });
-  var matTable = new THREE.MeshStandardMaterial({ color: COL_TABLE, metalness: 0.5, roughness: 0.5 });
-  var matWafer = new THREE.MeshStandardMaterial({ color: COL_WAFER, metalness: 0.3, roughness: 0.6, transparent: true, opacity: 0.85 });
+  var GW = -96; // 地面
+  var FOOT = -88;
 
-  // 底座
-  var base = new THREE.Mesh(new THREE.BoxGeometry(400, 20, 300), matFrame);
-  base.position.set(0, -10, 0);
-  base.receiveShadow = true;
-  machineGroup.add(base);
+  function sm(color, rough, metal, extra) {
+    var p = { color: color, roughness: rough === undefined ? 0.5 : rough, metalness: metal === undefined ? 0.2 : metal };
+    if (extra) { for (var k in extra) p[k] = extra[k]; }
+    return new THREE.MeshStandardMaterial(p);
+  }
 
-  // 两根立柱（沿世界 Z 方向支撑横梁）
-  var colGeo = new THREE.BoxGeometry(30, 200, 30);
-  var colL = new THREE.Mesh(colGeo, matFrame); colL.position.set(-160, 100, 0); colL.castShadow = true;
-  var colR = new THREE.Mesh(colGeo, matFrame); colR.position.set(160, 100, 0); colR.castShadow = true;
-  machineGroup.add(colL); machineGroup.add(colR);
+  var matWhite = sm(0xe6ebed, 0.5, 0.18);
+  var matWhite2 = sm(0xd5dee1, 0.48, 0.25);
+  var matPanel = sm(0xb6c3c8, 0.5, 0.35);
+  var matSlate = sm(0x334148, 0.42, 0.55);
+  var matGraphite = sm(0x20292e, 0.5, 0.45);
+  var matRubber = sm(0x171d21, 0.88, 0.05);
+  var matSteel = sm(0x9eabaf, 0.3, 0.85);
+  var matSteelBright = sm(0xd0d9dd, 0.22, 0.92);
+  var matSteelDark = sm(0x516168, 0.36, 0.78);
+  var matYellow = sm(0xf0b200, 0.46, 0.2);
+  var matRed = sm(0xd6362a, 0.42, 0.25);
+  var matBlade = sm(0xe3eaed, 0.2, 0.78);
+  var matBladeRim = sm(0xf0c455, 0.24, 0.85);
+  var matChuck = sm(0x879ba2, 0.28, 0.8);
+  var matGuard = sm(0xc9d4d8, 0.26, 0.72, { side: THREE.DoubleSide, transparent: true, opacity: 0.58 });
+  var matAmber = sm(0xdf8720, 0.46, 0.25);
+  var matBlue = sm(0x2f7fa8, 0.46, 0.25);
+  var matHose = sm(0x1c7d96, 0.45, 0.15);
+  var matWater = new THREE.MeshBasicMaterial({ color: 0x9ae8fa, transparent: true, opacity: 0.42, depthWrite: false });
+  var matGlass = new THREE.MeshStandardMaterial({
+    color: 0xbcdce9, roughness: 0.07, metalness: 0.16, transparent: true, opacity: 0.085,
+    side: THREE.DoubleSide, depthWrite: false
+  });
+  var matGlassRoof = new THREE.MeshStandardMaterial({
+    color: 0xc8e3ef, roughness: 0.07, metalness: 0.12, transparent: true, opacity: 0.055,
+    side: THREE.DoubleSide, depthWrite: false
+  });
+  var matBed = sm(0x7a8b92, 0.46, 0.42);
+  var matGantry = sm(0x4d616a, 0.42, 0.55);
+  var matLamp = sm(0xffffff, 0.4, 0.0, { emissive: 0xffffff, emissiveIntensity: 1.1 });
+  var matWaferSide = sm(0x5aaec4, 0.32, 0.55);
+  var matWaferTop = new THREE.MeshStandardMaterial({
+    map: makeWaferTopTexture(), color: 0xffffff, roughness: 0.26, metalness: 0.35
+  });
+  var matWaferBottom = sm(0x3d7d8f, 0.4, 0.5);
 
-  // 横梁（沿世界 Z 方向，切割头滑座沿它移动 = 机器 Y）
-  var beam = new THREE.Mesh(new THREE.BoxGeometry(350, 25, 40), matFrame);
-  beam.position.set(0, 195, 0); beam.castShadow = true;
-  machineGroup.add(beam);
+  // 三色信号灯塔材质（碰撞时 relightTower 切换）
+  var towerMats = {
+    green: new THREE.MeshStandardMaterial({ color: 0x2fd183, emissive: 0x1e9e60, emissiveIntensity: 1.0, roughness: 0.3 }),
+    amber: new THREE.MeshStandardMaterial({ color: 0x9c7a24, emissive: 0x000000, emissiveIntensity: 0.0, roughness: 0.3 }),
+    red: new THREE.MeshStandardMaterial({ color: 0x8f2d25, emissive: 0x000000, emissiveIntensity: 0.0, roughness: 0.3 })
+  };
+  towerMatsRef = towerMats;
 
-  // 工作台（X 进给）：台面 + 旋转分度台（T）
+  var hazardTex = makeHazardTexture();
+  var matHazard = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.55, metalness: 0.12 });
+  var brandTex = makeBrandTexture();
+  var xPlateTex = makeXPlateTexture();
+  var cautionTex = makeCautionTexture();
+
+  // ============================================================ 底座 / 机柜
+  // 地脚
+  [[-455, -305], [455, -305], [-455, 250], [455, 250], [-455, 785], [455, 785]].forEach(function(p) {
+    addCyl(machineGroup, 13, 13, 8, p[0], GW + 4, p[1], matGraphite, { seg: 20 });
+    addCyl(machineGroup, 16, 16, 2.2, p[0], GW + 1.1, p[1], matSteelDark, { seg: 20 });
+  });
+
+  // 深灰底架（延伸以容纳 12 寸工作盘与更长的 X 行程）
+  addBox(machineGroup, 1060, 34, 1200, 0, -71, 240, matSlate);
+  // 底脚正面黄黑警示带
+  addLabelPlane(machineGroup, hazardTex, 1050, 14, 0, -77, 840.8, { renderOrder: 4 });
+  // 底架正面细金属饰条
+  addBox(machineGroup, 1016, 2.4, 1.6, 0, -57.5, 840.6, matSteelDark);
+
+  // 白色机柜主体（下舱）
+  addBox(machineGroup, 1020, 32, 1160, 0, -38, 230, matWhite);
+  // 面板分缝
+  [-390, -150, 90, 360].forEach(function(sx) {
+    addBox(machineGroup, 1.4, 27, 1.0, sx, -38, 810.6, matPanel);
+  });
+  // 品牌铭牌
+  addLabelPlane(machineGroup, brandTex, 342, 36, -260, -38, 811.5, { renderOrder: 3 });
+  // 右前面板散热格栅
+  addBox(machineGroup, 150, 20, 1.4, 352, -38, 810.8, matGraphite);
+  for (var gs = 0; gs < 5; gs++) {
+    addBox(machineGroup, 134, 1.8, 1.4, 352, -45.5 + gs * 3.9, 811.6, matSteelDark);
+  }
+  addLabelPlane(machineGroup, cautionTex, 86, 30, 196, -38, 811.4, { renderOrder: 4 });
+
+  // 工作台甲板（X 行程加长：-342…832）
+  addBox(machineGroup, 980, 4, 1174, 0, -20, 245, matBed);
+  // 甲板前缘黄黑警戒带
+  addBox(machineGroup, 950, 1.6, 12, 0, -17.2, 824, matHazard);
+  // 甲板两侧黄色边线
+  [-478, 478].forEach(function(sx) {
+    addBox(machineGroup, 5, 1.2, 1160, sx, -17.1, 245, matYellow);
+  });
+
+  // ============================================================ X 轴导轨与床身（宽轨距适配 12 寸工作盘）
+  [-150, 150].forEach(function(rx) {
+    addBox(machineGroup, 22, 8, 1125, rx, -14, 250, matGraphite);     // 导轨座 -18..-10
+    addBox(machineGroup, 10, 3, 1125, rx, -8.5, 250, matSteelBright); // 亮钢导轨 -10..-7
+    for (var bz = -300; bz <= 800; bz += 88) {
+      addCyl(machineGroup, 2.2, 2.2, 1.2, rx, -6.4, bz, matSteelDark, { seg: 10 });
+    }
+    // 两端的黄色限位缓冲块
+    addBox(machineGroup, 28, 12, 16, rx, -11, -303, matYellow);
+    addBox(machineGroup, 28, 12, 16, rx, -11, 803, matYellow);
+    addBox(machineGroup, 18, 9, 4, rx, -11, -292, matRubber);
+    addBox(machineGroup, 18, 9, 4, rx, -11, 792, matRubber);
+  });
+
+  // 中央风琴护罩（防尘褶，沿 X 进给方向）
+  addBox(machineGroup, 256, 2.2, 1080, 0, -16.7, 250, matRubber);
+  for (var rz = -302; rz <= 800; rz += 39.5) {
+    addBox(machineGroup, 246, 1.3, 11, 0, -15.2, rz, matSteelDark);
+  }
+  // 右侧拖链槽
+  addBox(machineGroup, 26, 9, 1100, 432, -13, 245, matSlate);
+  addBox(machineGroup, 20, 2, 1080, 432, -8, 245, matGraphite);
+  for (var cz = -270; cz <= 770; cz += 120) {
+    addBox(machineGroup, 30, 3.4, 10, 432, -7.5, cz, matYellow);
+  }
+
+  // 进料区两侧低防护栏（延到前沿）
+  [-493, 493].forEach(function(sx) {
+    addBox(machineGroup, 14, 26, 505, sx, -5, 543, matWhite);
+    addBox(machineGroup, 18, 3.4, 505, sx, 9.7, 543, matYellow);
+    addBox(machineGroup, 15, 2.0, 465, sx, 2, 543, matWhite2);
+  });
+
+  // 前部安全光幕立柱（带绿色指示灯）——随加长甲板前移到 FZ=792
+  var FZ = 792;
+  [-472, 472].forEach(function(px) {
+    addBox(machineGroup, 22, 112, 22, px, 38, FZ, matSlate);
+    addBox(machineGroup, 12, 46, 2, px, 42, FZ + 11.4, matYellow);
+    addCyl(machineGroup, 7, 7, 5, px, 97, FZ, matGraphite, { seg: 20 });
+    addCyl(machineGroup, 5, 5, 5, px, 102.4, FZ, towerMats.green, { seg: 20 });
+  });
+
+  // 前右操作台（3D 小 HMI 屏幕 + 实体按键 + 急停）；支柱放在机身后侧，不挡按键
+  addBox(machineGroup, 30, 44, 26, 360, 4, FZ - 14, matSlate);
+  addBox(machineGroup, 168, 112, 16, 360, 64, FZ, matSlate);
+  addBox(machineGroup, 172, 4.6, 18, 360, 121, FZ, matYellow);
+  addBox(machineGroup, 158, 5, 1.4, 360, 10.5, FZ + 8.2, matWhite2);
+  consoleCanvas = document.createElement("canvas");
+  consoleCanvas.width = 512; consoleCanvas.height = 256;
+  consoleCtx = consoleCanvas.getContext("2d");
+  consoleTex = new THREE.CanvasTexture(consoleCanvas);
+  consoleTex.colorSpace = THREE.SRGBColorSpace;
+  drawConsoleScreen(currentState);
+  var screenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(148, 74),
+    new THREE.MeshBasicMaterial({ map: consoleTex, toneMapped: false })
+  );
+  screenMesh.position.set(360, 82, FZ + 8.8);
+  machineGroup.add(screenMesh);
+  // 实体按钮
+  addCyl(machineGroup, 7, 7, 4, 314, 28, FZ + 8.8, towerMats.green, { axis: "z", seg: 24 });
+  addCyl(machineGroup, 7, 7, 4, 338, 28, FZ + 8.8, matRed, { axis: "z", seg: 24 });
+  addCyl(machineGroup, 5, 5, 4.4, 360, 28, FZ + 8.8, matSteelBright, { axis: "z", seg: 20 });
+  // 黄色急停底座 + 红色蘑菇头
+  addBox(machineGroup, 42, 28, 2.4, 414, 28, FZ + 8.6, matYellow);
+  addCyl(machineGroup, 10, 10, 4, 414, 28, FZ + 10.4, matRed, { axis: "z", seg: 24 });
+  addCyl(machineGroup, 12, 12, 3.4, 414, 28, FZ + 13.2, matRed, { axis: "z", seg: 28 });
+
+  // ============================================================ 内部龙门
+  // 龙门立柱（位于切割区 Z≈0 后侧）
+  [-1, 1].forEach(function(side) {
+    var gx = side * 432;
+    addBox(machineGroup, 44, 164, 50, gx, 64, -79, matGantry);
+    addBox(machineGroup, 30, 126, 2.2, gx, 60, -53.0, matWhite2);
+    addBox(machineGroup, 38, 7, 3, gx, 2, -52.2, matYellow);
+    for (var gi = 0; gi < 4; gi++) {
+      addBox(machineGroup, 24, 2.2, 2.4, gx, 108 + gi * 12, -52.0, matSteelDark);
+    }
+  });
+  // 横梁
+  addBox(machineGroup, 940, 48, 42, 0, 170, -79, matGantry);
+  addBox(machineGroup, 946, 5, 46, 0, 197.5, -79, matWhite);
+  addBox(machineGroup, 880, 2.2, 4.6, 0, 199.8, -56.4, matYellow);
+  // 左右横向 Y 线性导轨（两条）+ 中间直线电机/丝杠
+  [157, 183].forEach(function(ry) {
+    addBox(machineGroup, 918, 8, 5, 0, ry, -55.5, matGraphite);
+    addBox(machineGroup, 912, 3, 3.2, 0, ry, -53.1, matSteelBright);
+  });
+  addBox(machineGroup, 900, 6, 4, 0, 170, -54.5, matGraphite);
+  addBox(machineGroup, 900, 2, 2.4, 0, 170, -52.2, matSteelDark);
+  // 横梁顶部拖链
+  addBox(machineGroup, 880, 7, 18, 0, 202.5, -78, matRubber);
+  for (var cb = -400; cb <= 400; cb += 80) {
+    addBox(machineGroup, 28, 5.4, 16, cb, 207, -78, matGraphite);
+  }
+
+  // ============================================================ 封闭机罩
+  // 后壁（后移到 z=-330，容纳 X=700 时伸到切割后方的 12 寸工作盘护罩）
+  addBox(machineGroup, 1000, 270, 20, 0, 117, -330, matWhite);
+  // 后壁内侧检修板 / 格栅 / 线缆槽
+  addBox(machineGroup, 900, 158, 3.2, 0, 62, -318.8, matBed);
+  for (var rp = -360; rp <= 360; rp += 120) {
+    addBox(machineGroup, 2.4, 150, 2.0, rp, 62, -317.0, matSlate);
+  }
+  addBox(machineGroup, 520, 104, 4, 0, 178, -318.6, matWhite2);
+  for (var vg = 0; vg < 5; vg++) {
+    addBox(machineGroup, 470, 3.6, 2.4, 0, 140 + vg * 15, -316.2, matSlate);
+  }
+  addBox(machineGroup, 880, 16, 10, 0, 214, -315, matSlate);
+  addBox(machineGroup, 240, 70, 6, -300, 42, -316.6, matPanel);
+  addBox(machineGroup, 190, 7, 3, -300, 64, -313.2, matYellow);
+
+  // 左右下侧板 + 外侧百叶（加长到后壁）
+  [-1, 1].forEach(function(side) {
+    var sx = side * 491;
+    addBox(machineGroup, 18, 74, 615, sx, 19, -30.5, matWhite);
+    addBox(machineGroup, 2.4, 40, 86, side * 500.6, 22, -160, matGraphite);
+    for (var lv = 0; lv < 7; lv++) {
+      addBox(machineGroup, 2.8, 2.0, 76, side * 501.4, 8 + lv * 4.8, -160, matSteelDark);
+    }
+    // 侧窗
+    addBox(machineGroup, 2, 180, 605, side * 501, 146, -27.5, matGlass, { noCast: true });
+  });
+
+  // 前部下围板（中间给 12 寸工作盘留 460mm 进料开口）
+  addBox(machineGroup, 275, 74, 20, -367.5, 19, 283, matWhite);
+  addBox(machineGroup, 275, 74, 20, 367.5, 19, 283, matWhite);
+  addBox(machineGroup, 275, 2.0, 2.0, -367.5, 50, 293.6, matYellow);
+  addBox(machineGroup, 275, 2.0, 2.0, 367.5, 50, 293.6, matYellow);
+  // 开口上沿防尘刷
+  addBox(machineGroup, 456, 4.2, 6, 0, 54.6, 286, matRubber);
+  // 左右下围板上的小警示牌
+  addLabelPlane(machineGroup, cautionTex, 70, 24, 350, 20, 293.4, { renderOrder: 4 });
+
+  // 四角白色立柱（前后立柱对应新机罩深度）
+  [-1, 1].forEach(function(sx) {
+    [[288, 301.2], [-343, -356.2]].forEach(function(item) {
+      addBox(machineGroup, 26, 270, 26, sx * 497, 117, item[0], matWhite);
+      addBox(machineGroup, 10, 246, 1.6, sx * 497, 117, item[1], matWhite2);
+    });
+  });
+
+  // 前窗边框
+  addBox(machineGroup, 14, 180, 12, -488, 145, 290, matSlate);
+  addBox(machineGroup, 14, 180, 12, 488, 145, 290, matSlate);
+  addBox(machineGroup, 962, 12, 12, 0, 58, 290, matSlate);
+  addBox(machineGroup, 962, 12, 12, 0, 232, 290, matSlate);
+  // 前窗玻璃
+  addBox(machineGroup, 960, 162, 2, 0, 145, 289, matGlass, { noCast: true });
+  // 门把手 + 铰链
+  addBox(machineGroup, 9, 62, 9, 438, 142, 297, matSteelBright);
+  addBox(machineGroup, 14, 10, 12, 438, 172, 293, matSteelDark);
+  addBox(machineGroup, 14, 10, 12, 438, 112, 293, matSteelDark);
+  addBox(machineGroup, 11, 22, 8, -491, 102, 296, matSteelDark);
+  addBox(machineGroup, 11, 22, 8, -491, 188, 296, matSteelDark);
+  // 前玻璃保持低不透明度，直接透出舱内双主轴细节
+
+  // 顶框 + 顶玻璃（随加长的机罩延伸）
+  addBox(machineGroup, 1020, 16, 26, 0, 244, 288, matWhite);
+  addBox(machineGroup, 1020, 16, 26, 0, 244, -343, matWhite);
+  addBox(machineGroup, 26, 16, 631, 497, 244, -27.5, matWhite);
+  addBox(machineGroup, 26, 16, 631, -497, 244, -27.5, matWhite);
+  addBox(machineGroup, 962, 2, 605, 0, 246, -27.5, matGlassRoof, { noCast: true });
+  addBox(machineGroup, 982, 2.4, 2.4, 0, 238.0, 301.2, matYellow);
+  // 舱内顶部照明板（横跨 X 的短灯板，避免长条灯管在俯视里形成白线）
+  addBox(machineGroup, 360, 3, 22, 0, 233, -150, matLamp, { noCast: true });
+  addBox(machineGroup, 360, 3, 22, 0, 233, 130, matLamp, { noCast: true });
+
+  // 顶部三色信号灯
+  addCyl(machineGroup, 14, 16, 10, -448, 257, -235, matGraphite, { seg: 24 });
+  addCyl(machineGroup, 4.2, 4.2, 26, -448, 272, -235, matSteelDark, { seg: 16 });
+  addCyl(machineGroup, 12, 12, 15, -448, 286, -235, towerMats.green, { seg: 24 });
+  addCyl(machineGroup, 12, 12, 15, -448, 302, -235, towerMats.amber, { seg: 24 });
+  addCyl(machineGroup, 12, 12, 15, -448, 318, -235, towerMats.red, { seg: 24 });
+  addCyl(machineGroup, 13, 13, 4, -448, 328, -235, matGraphite, { seg: 24 });
+
+  // ============================================================ X 工作盘 + T 回转台 + 晶圆
   var tableGroup = new THREE.Group();
   tableGroup.name = "tableGroup";
-  var chuck = new THREE.Mesh(new THREE.CylinderGeometry(geo.chuckHalfX, geo.chuckHalfX, geo.chuckThickness, 32), matTable);
-  chuck.position.set(0, geo.tableTopY + geo.chuckThickness / 2, 0);
-  chuck.castShadow = true; chuck.receiveShadow = true;
-  tableGroup.add(chuck);
   machineGroup.add(tableGroup);
   parts.tableGroup = tableGroup;
 
-  // 工件（晶圆）：坐在台面上，绕世界 Y 旋转 = T
+  // 承载滑块（在 X 亮钢导轨上；轨距加宽以承托 12 寸工作盘）
+  [-150, 150].forEach(function(bx) {
+    [-125, 125].forEach(function(bz) {
+      addBox(tableGroup, 26, 8, 44, bx, -3, bz, matSteelDark);
+      addBox(tableGroup, 20, 3, 38, bx, 1.5, bz, matSteel);
+    });
+  });
+  // 滑台主体（400×360 mm 鞍座，适配 Φ340 吸盘）
+  addBox(tableGroup, 400, 9, 360, 0, 5.5, 0, matSlate);
+  addBox(tableGroup, 380, 2.2, 340, 0, 11.1, 0, matSteelDark);
+  // 四角黄色定位块
+  [-1, 1].forEach(function(sx) {
+    [-1, 1].forEach(function(sz) {
+      addBox(tableGroup, 16, 2.4, 24, sx * 188, 10.6, sz * 166, matYellow);
+    });
+  });
+  // 前后风琴护罩
+  [-1, 1].forEach(function(sz) {
+    addBox(tableGroup, 398, 4.2, 11, 0, 8.8, sz * 188, matRubber);
+    addBox(tableGroup, 398, 4.2, 11, 0, 8.8, sz * 199, matGraphite);
+  });
+  // X 轴铭牌（贴在前护罩顶面）
+  addLabelPlane(tableGroup, xPlateTex, 190, 17, 0, 11.3, 199, {
+    rotation: [-Math.PI / 2, 0, 0], renderOrder: 3
+  });
+
+  // 回转台静止密封环（半径 176，适配 12 寸吸盘）
+  addTorus(tableGroup, 176, 3.8, 0, 12.7, 0, matGraphite, { axis: "y", seg: 80 });
+
+  // T 回转台（绕世界 Y 旋转；半径 170，可放 12 英寸 / Φ300 晶圆）
+  var rotaryTableGroup = new THREE.Group();
+  rotaryTableGroup.name = "rotaryTableGroup";
+  tableGroup.add(rotaryTableGroup);
+  parts.rotaryTableGroup = rotaryTableGroup;
+  var RC = geo.chuckHalfX;
+
+  addCyl(rotaryTableGroup, RC - 2, RC, 6, 0, 15, 0, matChuck, { seg: 80 });
+  addCyl(rotaryTableGroup, RC, RC, 1.6, 0, 12.6, 0, matSteelDark, { seg: 80 });
+  // 吸盘真空环槽（按 12 寸吸盘缩放）
+  [RC - 8, RC - 34, RC - 60, RC - 86, RC - 112].forEach(function(r) {
+    addTorus(rotaryTableGroup, r, 0.9, 0, 18.14, 0, matGraphite, { axis: "y", seg: 80 });
+  });
+  // 径向沟槽（8 条）
+  for (var rk = 0; rk < 8; rk++) {
+    var rAng = rk * Math.PI / 4;
+    var rib = addBox(rotaryTableGroup, 2.0, 0.6, 112,
+      Math.sin(rAng) * 104, 18.15, Math.cos(rAng) * 104, matGraphite);
+    rib.rotation.y = rAng;
+  }
+  // 外圈刻度（16 条，围绕晶圆外露环）
+  for (var tk = 0; tk < 16; tk++) {
+    var tAng = tk * Math.PI / 8;
+    var tick = addBox(rotaryTableGroup, 3.2, 0.8, 10,
+      Math.sin(tAng) * 163, 18.2, Math.cos(tAng) * 163, matGraphite);
+    tick.rotation.y = tAng;
+  }
+  // 非对称黄色指针 + 白色基准点 + 定位立柱（带 12 寸工件也能看出 T 在转）
+  addBox(rotaryTableGroup, 8, 1.5, 16, 0, 18.4, 162, matYellow);
+  addCyl(rotaryTableGroup, 3.6, 3.6, 1.0, 134.3, 18.7, 94.1, matWhite, { seg: 16 });
+  addCyl(rotaryTableGroup, 4.2, 5.2, 7.0, 0, 22.0, 163, matYellow, { seg: 20 });
+  addCyl(rotaryTableGroup, 2.6, 2.6, 1.6, 0, 26.3, 163, matGraphite, { seg: 14 });
+
+  // 晶圆（waferGroup 随 T 旋转，applyState 控制尺寸 / 偏置 / 装卸）
   var waferGroup = new THREE.Group();
   waferGroup.name = "waferGroup";
-  var wafer = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48), matWafer); // 半径/厚由 applyState 缩放
-  wafer.name = "wafer";
-  waferGroup.add(wafer);
+  rotaryTableGroup.add(waferGroup);
   parts.waferGroup = waferGroup;
-  parts.wafer = wafer;
-  tableGroup.add(waferGroup);
 
-  // 1 号切割头：滑座(carriage) + 主轴(spindle) + 刀片(blade)
-  buildCuttingHead("1", matHead, matBlade, geo);
-  buildCuttingHead("2", matHead, matBlade, geo);
+  var waferBody = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true), matWaferSide);
+  waferBody.name = "wafer";
+  waferBody.castShadow = true;
+  waferBody.receiveShadow = true;
+  waferGroup.add(waferBody);
+  parts.wafer = waferBody;
+
+  var waferTop = new THREE.Mesh(new THREE.CircleGeometry(1, 64), matWaferTop);
+  waferTop.rotation.x = -Math.PI / 2;
+  waferTop.position.y = 0.5;
+  waferTop.receiveShadow = true;
+  waferGroup.add(waferTop);
+
+  var waferBottom = new THREE.Mesh(new THREE.CircleGeometry(1, 64), matWaferBottom);
+  waferBottom.rotation.x = Math.PI / 2;
+  waferBottom.position.y = -0.5;
+  waferGroup.add(waferBottom);
+
+  markOwner(waferGroup, "wafer");
+
+  // X / T 随动轴标（Sprite 始终面向相机）
+  var xTag = makeAxisSprite("X FEED", "#e0a200");
+  xTag.scale.set(62, 18, 1);
+  xTag.position.set(0, 36, 214);
+  tableGroup.add(xTag);
+  var tTag = makeAxisSprite("T ROTARY", "#0f8c9b");
+  tTag.scale.set(74, 19, 1);
+  tTag.position.set(-212, 28, 0);
+  tableGroup.add(tTag);
+
+  // ============================================================ 左右双主轴切割头
+  function buildCuttingHead(suffix, geo) {
+    // 面向切割区：右侧 Y1 的主轴朝右外侧伸（outward=+1），左侧 Y2 朝左外侧（outward=-1）
+    var outward = suffix === "1" ? 1 : -1;
+    var accentMat = suffix === "1" ? matAmber : matBlue;
+    // 面向切割区：右侧是 Y1（home=0 停最右 +280），左侧是 Y2（home=0 停最左 -280）
+    var homeX = suffix === "1" ? (geo.yStroke / 2) : -(geo.yStroke / 2);
+
+    // Y 滑座：沿横梁导轨在世界 X 移动（固定高度）
+    var ySlide = new THREE.Group();
+    ySlide.name = "ySlide" + suffix;
+    ySlide.position.set(homeX, 143, -40);
+    machineGroup.add(ySlide);
+    parts["ySlide" + suffix] = ySlide;
+
+    addBox(ySlide, 78, 126, 28, 0, 0, 0, matWhite2);
+    addBox(ySlide, 56, 104, 2, 0, 0, 14.2, matSlate);
+    addBox(ySlide, 46, 4, 1.6, 0, 44, 15.2, accentMat);
+    addBox(ySlide, 46, 3, 1.6, 0, -44, 15.2, matYellow);
+    // 垂直 Z 导轨
+    [-22, 22].forEach(function(rx) {
+      addBox(ySlide, 6, 112, 4, rx, 0, 16, matGraphite);
+      addBox(ySlide, 3, 108, 2.4, rx, 0, 18.1, matSteelBright);
+    });
+    // 骑在横梁 Y 导轨上的四组滑块（在滑座两侧）
+    [14, 40].forEach(function(ty) {
+      [-47, 47].forEach(function(tx) {
+        addBox(ySlide, 20, 16, 18, tx, ty, -10, matSteelDark);
+        addBox(ySlide, 12, 4, 4, tx, ty, -0.6, matSteel);
+      });
+    });
+    // 顶部 Z 伺服 / 减速机 + 拖链接头
+    addBox(ySlide, 38, 16, 24, 0, 71, 0, matSlate);
+    addCyl(ySlide, 9, 9, 5, 0, 81.5, 0, matSteelDark, { seg: 20 });
+    addBox(ySlide, 14, 10, 18, -27, 70, -9, matGraphite);
+    // 前部配色铭牌
+    addBox(ySlide, 34, 3.2, 1.4, 0, 28, 15.4, accentMat);
+
+    // 随 Z 升降的切割头总成
+    var carriage = new THREE.Group();
+    carriage.name = "carriage" + suffix;
+    carriage.position.set(homeX, geo.spindleBaseY + geo.carriageRise, 0);
+    machineGroup.add(carriage);
+    parts["carriage" + suffix] = carriage;
+
+    var bodyGroup = new THREE.Group();
+    carriage.add(bodyGroup);
+    addBox(bodyGroup, 64, 44, 46, 0, 12, 0, matWhite2);
+    addBox(bodyGroup, 50, 30, 2.2, 0, 14, 23.4, matSlate);
+    for (var vg = 0; vg < 4; vg++) {
+      addBox(bodyGroup, 40, 2.6, 1.6, 0, 8 + vg * 6, 24.7, matSteelDark);
+    }
+    addBox(bodyGroup, 58, 3.6, 42, 0, 34.2, 0, accentMat);
+    for (var fin = 0; fin < 4; fin++) {
+      addBox(bodyGroup, 2.4, 24, 4, outward * 32.8, 12, -12 + fin * 8, matSteelDark);
+    }
+    // 背部 Z 滑座 + 两个滑块
+    addBox(bodyGroup, 54, 36, 8, 0, 12, -25.5, matSlate);
+    [-22, 22].forEach(function(bx) {
+      addBox(bodyGroup, 20, 26, 10, bx, 12, -25, matSteelDark);
+      addBox(bodyGroup, 8, 12, 2, bx, 12, -19.6, matSteel);
+    });
+    // 顶部 Z 伺服电机
+    addBox(bodyGroup, 26, 20, 24, 0, 44, -8, matSlate);
+    addCyl(bodyGroup, 9, 9, 6, 0, 57, -8, matSteelDark, { seg: 20 });
+    // 下伸主轴托架（连接车体与主轴电机）
+    addBox(bodyGroup, 24, 38, 26, outward * 46, -28, 0, matSlate);
+    addBox(bodyGroup, 8, 26, 10, outward * 58, -28, 0, matSteelDark);
+    markOwner(bodyGroup, "carriage" + suffix);
+
+    // 主轴组：局部原点 = 刀片中心；挂在 carriageGroup 局部 y=-carriageRise
+    var spindle = new THREE.Group();
+    spindle.name = "spindle" + suffix;
+    spindle.position.set(0, -geo.carriageRise, 0);
+    carriage.add(spindle);
+    parts["spindle" + suffix] = spindle;
+
+    var spindleHousing = new THREE.Group();
+    spindle.add(spindleHousing);
+
+    addCyl(spindleHousing, 11, 11, 4.6, outward * 4.8, 0, 0, matSteelBright, { axis: "x", seg: 40 });
+    addCyl(spindleHousing, 13, 13, 22, outward * 17, 0, 0, matSlate, { axis: "x", seg: 40 });
+    addTorus(spindleHousing, 13.3, 1.1, outward * 8.4, 0, 0, matSteelBright, { axis: "x", seg: 40 });
+    addTorus(spindleHousing, 13.3, 1.1, outward * 25.6, 0, 0, matSteelBright, { axis: "x", seg: 40 });
+    addCyl(spindleHousing, 15.5, 15.5, 40, outward * 47, 0, 0, matSlate, { axis: "x", seg: 44 });
+    for (var fi = 0; fi < 5; fi++) {
+      addTorus(spindleHousing, 16.2, 1.1, outward * (32 + fi * 6), 0, 0, matSteelDark, { axis: "x", seg: 40 });
+    }
+    addCyl(spindleHousing, 16, 16, 4.2, outward * 64.5, 0, 0, matYellow, { axis: "x", seg: 40 });
+    addCyl(spindleHousing, 11, 11, 7, outward * 70, 0, 0, matGraphite, { axis: "x", seg: 32 });
+    addCyl(spindleHousing, 5.6, 5.6, 5, outward * 74.5, 0, 0, matSteelDark, { axis: "x", seg: 20 });
+
+    // 主轴电缆软管
+    addTube(spindleHousing, [
+      new THREE.Vector3(outward * 30, 12, -15),
+      new THREE.Vector3(outward * 38, 20, -18),
+      new THREE.Vector3(outward * 66, 10, -12),
+      new THREE.Vector3(outward * 73, 2, -6)
+    ], 2.3, matHose);
+    // 冷却液软管
+    addTube(spindleHousing, [
+      new THREE.Vector3(outward * 40, 14, 4),
+      new THREE.Vector3(outward * 20, 28, 14),
+      new THREE.Vector3(outward * 4, 30, 18),
+      new THREE.Vector3(outward * 1, 18, 26)
+    ], 2.0, matHose);
+    markOwner(spindleHousing, "carriage" + suffix);
+
+    // 刀片 / 刀罩 / 冷却喷嘴（干涉时整组高亮为 bladeN）
+    var bladeGroup = new THREE.Group();
+    bladeGroup.name = "blade" + suffix;
+    spindle.add(bladeGroup);
+    parts["blade" + suffix] = bladeGroup;
+
+    addCyl(bladeGroup, geo.bladeRadius, geo.bladeRadius, geo.bladeThickness, 0, 0, 0, matBlade, { axis: "x", seg: 64 });
+    addTorus(bladeGroup, geo.bladeRadius - 1.2, 1.0, 0, 0, 0, matBladeRim, { axis: "x", seg: 64 });
+    addTorus(bladeGroup, 12.5, 0.7, 0, 0, 0, matSteelDark, { axis: "x", seg: 48 });
+
+    // 半圆刀罩（覆盖上半周，开口朝下）
+    var guardR = geo.bladeRadius + 6.5;
+    var guard = addCyl(bladeGroup, guardR, guardR, 14, 0, 0, 0, matGuard, {
+      axis: "x", seg: 40, open: true, thetaStart: 0, thetaLength: Math.PI
+    });
+    guard.rotation.z = Math.PI / 2;
+    // 刀罩前后黄色包边
+    [-7.1, 7.1].forEach(function(ax) {
+      addTorus(bladeGroup, guardR + 0.7, 1.0, ax, 0, 0, matYellow, { axis: "x", arc: Math.PI, seg: 40 });
+    });
+    // 冷却喷嘴 + 水柱
+    addCyl(bladeGroup, 2.2, 3.0, 7, outward * 1.5, -10, 23, matBladeRim, { rotation: [0.5, 0, 0], seg: 16 });
+    addCyl(bladeGroup, 0.65, 0.9, 26, outward * 0.6, -18, 20, matWater, {
+      rotation: [0.55, 0, 0], noCast: true, seg: 8, receiveShadow: false
+    });
+    markOwner(bladeGroup, "blade" + suffix);
+
+    // 随动轴标
+    var tag = makeAxisSprite(suffix === "1" ? "Y1 / Z1  RIGHT" : "Y2 / Z2  LEFT",
+      suffix === "1" ? "#df8720" : "#2f7fa8");
+    tag.scale.set(92, 21, 1);
+    tag.position.set(0, 52, 30);
+    carriage.add(tag);
+  }
+
+  buildCuttingHead("1", geo);
+  buildCuttingHead("2", geo);
 }
 
-function buildCuttingHead(suffix, matHead, matBlade, geo) {
-  // 滑座组：沿世界 Z 移动（机器 Y）。滑座中心 = 刀片中心 + carriageRise（挂在刀片正上方）
-  var carriageGroup = new THREE.Group();
-  carriageGroup.name = "carriage" + suffix;
-  var carriage = new THREE.Mesh(new THREE.BoxGeometry(geo.carriageHalf * 2, geo.carriageHalfH * 2, geo.carriageHalf * 2), matHead);
-  carriage.castShadow = true;
-  carriageGroup.add(carriage);
-
-  // 主轴 + 刀片组：沿世界 -Y 移动（机器 Z 切深）。刀片在滑座正下方，刀片顶贴滑座底
-  var spindleGroup = new THREE.Group();
-  spindleGroup.name = "spindle" + suffix;
-  var motor = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 30, 16), matHead);
-  motor.position.set(0, geo.carriageRise / 2, 0);
-  spindleGroup.add(motor);
-  // 刀片：绕世界 Y 轴的盘（thin cylinder），中心在滑座下方 carriageRise 处
-  var blade = new THREE.Mesh(new THREE.CylinderGeometry(geo.bladeRadius, geo.bladeRadius, geo.bladeThickness, 32), matBlade);
-  blade.name = "blade" + suffix;
-  blade.position.set(0, -geo.carriageRise, 0);
-  spindleGroup.add(blade);
-  carriageGroup.add(spindleGroup);
-
-  machineGroup.add(carriageGroup);
-  parts["carriage" + suffix] = carriageGroup;
-  parts["spindle" + suffix] = spindleGroup;
-  parts["blade" + suffix] = blade;
+// ---------------------------------------------------------------- 干涉包围盒线框池
+function buildCollisionOverlayPool() {
+  var unitBox = new THREE.BoxGeometry(1, 1, 1);
+  var unitEdges = new THREE.EdgesGeometry(unitBox);
+  var fillMat = new THREE.MeshBasicMaterial({
+    color: 0xff3b2e, transparent: true, opacity: 0.14, depthWrite: false
+  });
+  var lineMat = new THREE.LineBasicMaterial({
+    color: 0xff4a3c, transparent: true, opacity: 0.95
+  });
+  for (var i = 0; i < 8; i++) {
+    var g = new THREE.Group();
+    var fill = new THREE.Mesh(unitBox, fillMat);
+    fill.renderOrder = 15;
+    var edges = new THREE.LineSegments(unitEdges, lineMat);
+    edges.renderOrder = 16;
+    g.add(fill);
+    g.add(edges);
+    g.visible = false;
+    scene.add(g);
+    collisionOverlayPool.push(g);
+  }
 }
 
-// ---------------------------------------------------------------- 状态 → 3D 位姿
+// ---------------------------------------------------------------- 状态 → 3D
 function applyState(state) {
   if (!state || !state.axes) return;
+  currentState = state;
   var axes = state.axes;
   var geo = machineConfig.geometry;
 
-  // X：工作台沿世界 X 移动
-  if (parts.tableGroup) parts.tableGroup.position.x = axes.X.position;
-
-  // T：工件绕世界 Y 旋转
-  if (parts.waferGroup) parts.waferGroup.rotation.y = axes.T.position * Math.PI / 180;
-
-  // 工件尺寸与装载
-  var wp = state.workpiece;
-  if (parts.wafer) {
-    parts.wafer.scale.set(wp.radius, wp.thickness, wp.radius);
-    parts.wafer.visible = wp.loaded;
-    parts.wafer.position.x = wp.xOffset;
-    parts.wafer.position.y = geo.tableTopY + geo.chuckThickness + wp.thickness / 2;
+  // X 工作盘：世界 z = xCutZone - X（X=0 在进料端 z=600；X=600 到切割区 z=0）
+  if (parts.tableGroup) {
+    parts.tableGroup.position.set(0, 0, geo.xCutZone - axes.X.position);
   }
-
-  // Y1/Z1、Y2/Z2：切割头沿世界 Z（Y 轴位置）；刀片中心世界 Y = spindleBaseY - Z，滑座中心 = 刀片中心 + carriageRise
+  // T 回转台：绕世界 Y 旋转（吸盘/刻度/定位柱/晶圆一起转）
+  if (parts.rotaryTableGroup) {
+    parts.rotaryTableGroup.rotation.y = axes.T.position * Math.PI / 180;
+  }
+  // 工件：底面贴在吸盘顶面 y = tableTopY + chuckThickness
+  var wp = state.workpiece;
+  if (wp && parts.waferGroup) {
+    var wy = geo.tableTopY + geo.chuckThickness + wp.thickness / 2;
+    parts.waferGroup.position.set(0, wy, -wp.xOffset);
+    parts.waferGroup.scale.set(wp.radius, wp.thickness, wp.radius);
+    parts.waferGroup.visible = wp.loaded;
+  }
+  // 左右双主轴：面向切割区右侧是 Y1、左侧是 Y2，各自从外侧向中央移动；Z 向下切深
   ["1", "2"].forEach(function(s) {
-    var yKey = "Y" + s, zKey = "Z" + s;
-    if (!axes[yKey] || !axes[zKey]) return;
-    var cg = parts["carriage" + s];
-    var sg = parts["spindle" + s];
-    if (cg) cg.position.z = axes[yKey].position;   // 机器 Y → 世界 Z（滑座水平定位）
-    // 滑座组的世界 Y = 刀片中心 + carriageRise（滑座挂在刀片正上方）
-    if (cg) cg.position.y = geo.spindleBaseY - axes[zKey].position + geo.carriageRise;
-    // 主轴组（含刀片）相对滑座组：刀片在滑座下方 carriageRise 处，Z 切深让整组下移
-    if (sg) sg.position.y = -axes[zKey].position;
+    var axY = axes["Y" + s], axZ = axes["Z" + s];
+    if (!axY || !axZ) return;
+    var yWorld = s === "1"
+      ? (geo.yStroke / 2 - axY.position)
+      : (-geo.yStroke / 2 + axY.position);
+    var cutDepth = axZ.position;
+    var slide = parts["ySlide" + s];
+    if (slide) slide.position.x = yWorld;
+    var carriage = parts["carriage" + s];
+    if (carriage) carriage.position.set(yWorld, geo.spindleBaseY - cutDepth + geo.carriageRise, 0);
+    // spindle 局部 y 固定为 -carriageRise（在 buildCuttingHead 里设好），
+    // 不再叠减 cutDepth，否则刀片会移动两倍切深、切深时钻进台面下。
   });
 
-  // 更新 UI 数字与滑块
-  for (var name in axes) {
-    if (axisUI[name]) {
-      axisUI[name].posLabel.textContent = fmt(axes[name].position);
-      if (document.activeElement !== axisUI[name].slider) {
-        axisUI[name].slider.value = axes[name].position;
-      }
-    }
-  }
-
-  // 实时干涉高亮（本地 AABB，不等命令）
+  updateAxisUI(axes);
   updateCollisionHighlight(state);
+  updateConsoleScreen(state);
 }
 
-function fmt(v) { return (v >= 0 ? "+" : "") + v.toFixed(1); }
-
-// ---------------------------------------------------------------- 本地实时 AABB 干涉高亮
-// 与后端 collisionBoxes() 同口径（世界坐标 AABB），逐帧算、即时红。
+// ---------------------------------------------------------------- 本地实时 AABB（与后端同口径）
 function computeLocalBoxes(state) {
   var geo = machineConfig.geometry;
   var axes = state.axes;
+  var x = axes.X.position;
+  var y1W = geo.yStroke / 2 - axes.Y1.position;
+  var y2W = -geo.yStroke / 2 + axes.Y2.position;
+  var z1 = axes.Z1.position, z2 = axes.Z2.position;
   var boxes = [];
-  var x = axes.X.position, y1 = axes.Y1.position, z1 = axes.Z1.position;
-  var y2 = axes.Y2.position, z2 = axes.Z2.position;
   var waferTopY = geo.tableTopY + geo.chuckThickness + (state.workpiece.loaded ? state.workpiece.thickness : 0);
-  // 刀片中心世界 Y = spindleBaseY - Z（Z 切深向下为正）；滑座中心 = 刀片中心 + carriageRise
-  var bladeCy1 = geo.spindleBaseY - z1;
-  var bladeCy2 = geo.spindleBaseY - z2;
-
   if (state.workpiece.loaded) {
     var r = state.workpiece.radius;
-    boxes.push({ owner: "wafer", cx: x + state.workpiece.xOffset, cy: waferTopY - state.workpiece.thickness / 2, cz: 0,
-      hx: r, hy: state.workpiece.thickness / 2, hz: r });
+    boxes.push({
+      owner: "wafer", cx: 0, cy: waferTopY - state.workpiece.thickness / 2,
+      cz: geo.xCutZone - x - state.workpiece.xOffset,
+      hx: r, hy: state.workpiece.thickness / 2, hz: r
+    });
   }
-  boxes.push({ owner: "carriage1", cx: 0, cy: bladeCy1 + geo.carriageRise, cz: y1, hx: geo.carriageHalf, hy: geo.carriageHalfH, hz: geo.carriageHalf });
-  boxes.push({ owner: "blade1", cx: 0, cy: bladeCy1, cz: y1, hx: geo.bladeThickness / 2, hy: geo.bladeRadius, hz: geo.bladeRadius });
-  boxes.push({ owner: "carriage2", cx: 0, cy: bladeCy2 + geo.carriageRise, cz: y2, hx: geo.carriageHalf, hy: geo.carriageHalfH, hz: geo.carriageHalf });
-  boxes.push({ owner: "blade2", cx: 0, cy: bladeCy2, cz: y2, hx: geo.bladeThickness / 2, hy: geo.bladeRadius, hz: geo.bladeRadius });
+  var cy1 = geo.spindleBaseY - z1;
+  var cy2 = geo.spindleBaseY - z2;
+  boxes.push({
+    owner: "carriage1", cx: y1W, cy: cy1 + geo.carriageRise, cz: 0,
+    hx: geo.carriageHalf, hy: geo.carriageHalfH, hz: geo.carriageHalf
+  });
+  boxes.push({
+    owner: "blade1", cx: y1W, cy: cy1, cz: 0,
+    hx: geo.bladeThickness / 2, hy: geo.bladeRadius, hz: geo.bladeRadius
+  });
+  boxes.push({
+    owner: "carriage2", cx: y2W, cy: cy2 + geo.carriageRise, cz: 0,
+    hx: geo.carriageHalf, hy: geo.carriageHalfH, hz: geo.carriageHalf
+  });
+  boxes.push({
+    owner: "blade2", cx: y2W, cy: cy2, cz: 0,
+    hx: geo.bladeThickness / 2, hy: geo.bladeRadius, hz: geo.bladeRadius
+  });
   return boxes;
 }
 
@@ -422,174 +1493,450 @@ function boxesIntersect(a, b) {
   return true;
 }
 
-function updateCollisionHighlight(state) {
-  // 清除旧高亮
-  collisionMeshes.forEach(function(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
-  collisionMeshes = [];
+function setTowerSignal(collide) {
+  var t = towerMatsRef;
+  if (!t) return;
+  if (collide) {
+    t.green.color.setHex(0x405248);
+    t.green.emissive.setHex(0x000000);
+    t.green.emissiveIntensity = 0.0;
+    t.amber.color.setHex(0xffc044);
+    t.amber.emissive.setHex(0xd48600);
+    t.amber.emissiveIntensity = 1.15;
+    t.red.color.setHex(0xff5c4e);
+    t.red.emissive.setHex(0xe23a2e);
+    t.red.emissiveIntensity = 1.35;
+  } else {
+    t.green.color.setHex(0x2fd183);
+    t.green.emissive.setHex(0x1e9e60);
+    t.green.emissiveIntensity = 1.0;
+    t.amber.color.setHex(0x9c7a24);
+    t.amber.emissive.setHex(0x000000);
+    t.amber.emissiveIntensity = 0.0;
+    t.red.color.setHex(0x8f2d25);
+    t.red.emissive.setHex(0x000000);
+    t.red.emissiveIntensity = 0.0;
+  }
+}
 
+function updateCollisionHighlight(state) {
   var boxes = computeLocalBoxes(state);
+  var pairs = [];
   var collideSet = {};
-  for (var i = 0; i < boxes.length; i++) {
-    for (var j = i + 1; j < boxes.length; j++) {
+  var i, j;
+  for (i = 0; i < boxes.length; i++) {
+    for (j = i + 1; j < boxes.length; j++) {
       if (boxesIntersect(boxes[i], boxes[j])) {
+        pairs.push([boxes[i].owner, boxes[j].owner]);
         collideSet[boxes[i].owner] = true;
         collideSet[boxes[j].owner] = true;
-        // 画一个半透明红框标出冲突区域
-        var b = boxes[i];
-        var mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2),
-          new THREE.MeshBasicMaterial({ color: COL_COLLIDE, transparent: true, opacity: 0.25, depthWrite: false })
-        );
-        mesh.position.set(b.cx, b.cy, b.cz);
-        scene.add(mesh);
-        collisionMeshes.push(mesh);
       }
     }
   }
+  currentPairs = pairs;
 
-  // 把冲突部件变红
-  var hasCollision = Object.keys(collideSet).length > 0;
-  var badge = document.getElementById("collisionBadge");
-  if (hasCollision) {
-    badge.textContent = "⚠ 干涉：" + Object.keys(collideSet).join(", ");
-    badge.classList.add("warn");
-    // 变红：遍历 machineGroup 找对应部件
-    Object.keys(collideSet).forEach(function(owner) {
-      var obj = findPartByOwner(owner);
-      if (obj) obj.traverse(function(child) { if (child.isMesh) child.material = child.material.clone(), child.material.color.setHex(COL_COLLIDE); });
-    });
-  } else {
-    badge.textContent = "✓ 无干涉";
-    badge.classList.remove("warn");
+  // 1) 还原上一轮被高亮的网格材质
+  for (i = 0; i < highlightedMeshes.length; i++) {
+    var hm = highlightedMeshes[i];
+    if (hm.userData && hm.userData.baseMaterial) hm.material = hm.userData.baseMaterial;
   }
-  // 恢复非冲突部件颜色（简单做法：每帧重建材质太贵，这里只处理冲突→恢复用 resetColors）
-  if (!hasCollision) resetColors();
-}
+  highlightedMeshes = [];
 
-function findPartByOwner(owner) {
-  if (owner === "wafer") return parts.wafer;
-  if (owner.startsWith("blade")) return parts["blade" + owner.slice(-1)];
-  if (owner.startsWith("carriage")) return parts["carriage" + owner.slice(-1)];
-  return null;
-}
+  // 2) 红色线框包围盒（每个冲突 owner 一个）
+  collisionOverlayPool.forEach(function(g) { g.visible = false; });
+  var boxByOwner = {};
+  boxes.forEach(function(b) { boxByOwner[b.owner] = b; });
+  var owners = Object.keys(collideSet);
+  owners.forEach(function(owner, idx) {
+    if (idx >= collisionOverlayPool.length) return;
+    var b = boxByOwner[owner];
+    if (!b) return;
+    var g = collisionOverlayPool[idx];
+    g.position.set(b.cx, b.cy, b.cz);
+    g.scale.set(b.hx * 2, b.hy * 2, b.hz * 2);
+    g.visible = true;
+  });
 
-var originalColors = {};
-function saveOriginalColors() {
-  machineGroup.traverse(function(child) {
-    if (child.isMesh && child.material && child.material.color) {
-      originalColors[child.uuid] = child.material.color.getHex();
+  // 3) 冲突部件整组变红
+  owners.forEach(function(owner) {
+    var arr = ownerMeshes[owner] || [];
+    for (var k = 0; k < arr.length; k++) {
+      var m = arr[k];
+      m.material = matHighlight;
+      highlightedMeshes.push(m);
     }
   });
-}
-function resetColors() {
-  machineGroup.traverse(function(child) {
-    if (child.isMesh && originalColors[child.uuid] !== undefined) {
-      child.material.color.setHex(originalColors[child.uuid]);
+
+  // 4) 顶部报警徽标 + 视口红边 + 信号灯塔
+  var badge = document.getElementById("collisionBadge");
+  var textEl = document.getElementById("collisionText");
+  var vp = document.getElementById("viewport");
+  if (pairs.length > 0) {
+    if (badge) {
+      badge.classList.add("warn");
+      var pairTexts = pairs.map(function(p) { return p[0] + " ↔ " + p[1]; });
+      var summary = pairTexts.slice(0, 2).join("  |  ");
+      if (pairTexts.length > 2) summary += "  +" + (pairTexts.length - 2);
+      if (textEl) textEl.textContent = "干涉报警 · " + summary;
+      badge.title = pairTexts.join("\n");
     }
+    if (vp) vp.classList.add("collide");
+    setTowerSignal(true);
+  } else {
+    if (badge) {
+      badge.classList.remove("warn");
+      if (textEl) textEl.textContent = "系统就绪 · 无干涉";
+      badge.title = "";
+    }
+    if (vp) vp.classList.remove("collide");
+    setTowerSignal(false);
+  }
+}
+
+// ---------------------------------------------------------------- 3D 操作台屏幕（实时数值）
+function drawConsoleScreen(state) {
+  if (!consoleCtx) return;
+  var ctx = consoleCtx, w = 512, h = 256;
+  ctx.fillStyle = "#07161b";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#0c232b";
+  ctx.fillRect(0, 0, w, 50);
+  ctx.fillStyle = "#f1b400";
+  ctx.fillRect(0, 48, w, 3);
+  ctx.fillStyle = "#a6e8f2";
+  ctx.font = '800 22px Consolas,"Segoe UI",monospace';
+  ctx.textBaseline = "middle";
+  ctx.fillText("DS-6362  DUAL SPINDLE DICER", 14, 25);
+  var alarm = currentPairs && currentPairs.length > 0;
+  ctx.fillStyle = alarm ? "#ff5b4e" : "#39e2a0";
+  ctx.beginPath(); ctx.arc(482, 26, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = alarm ? "#ff9b90" : "#8ff2c4";
+  ctx.font = '700 14px Consolas,monospace';
+  ctx.textAlign = "right";
+  ctx.fillText(alarm ? "ALARM" : "READY", 468, 27);
+  ctx.textAlign = "left";
+
+  var axes = (state && state.axes) ? state.axes : {};
+  function cell(label, key, x, y, unit) {
+    ctx.fillStyle = "#6ea3ac";
+    ctx.font = '700 15px Consolas,monospace';
+    ctx.fillText(label, x, y);
+    var v = (axes[key] && typeof axes[key].position === "number") ? axes[key].position.toFixed(1) : "--";
+    ctx.fillStyle = "#e8fcff";
+    ctx.font = '800 25px Consolas,monospace';
+    ctx.fillText(v, x + 70, y + 1);
+    ctx.fillStyle = "#6ea3ac";
+    ctx.font = '600 12px Consolas,monospace';
+    ctx.fillText(unit, x + 176, y + 4);
+  }
+  cell("X", "X", 24, 86, "mm");
+  cell("Y2", "Y2", 24, 124, "mm");
+  cell("Z2", "Z2", 24, 162, "mm");
+  cell("Y1", "Y1", 272, 86, "mm");
+  cell("Z1", "Z1", 272, 124, "mm");
+  cell("T", "T", 272, 162, "deg");
+
+  ctx.fillStyle = "#102c35";
+  ctx.fillRect(16, 200, 480, 22);
+  var xPos = (axes.X && typeof axes.X.position === "number") ? axes.X.position : 0;
+  var pct = Math.max(0, Math.min(1, xPos / 700));
+  ctx.fillStyle = "#168fa0";
+  ctx.fillRect(22, 206, 468 * pct, 10);
+  ctx.fillStyle = "#f1b400";
+  ctx.fillRect(22 + 468 * pct - 1, 203, 2.4, 16);
+  ctx.fillStyle = "#9bd5dd";
+  ctx.font = '700 12px Consolas,monospace';
+  ctx.fillText("LOAD X=0", 22, 242);
+  ctx.fillText("CUT X=600", 216, 242);
+  ctx.fillText("END X=700", 396, 242);
+}
+
+function updateConsoleScreen(state) {
+  if (!consoleCtx || !consoleTex) return;
+  drawConsoleScreen(state);
+  consoleTex.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- HMI 轴面板
+function shortAxisLabel(label, name) {
+  var text = String(label || "").trim();
+  if (!text) return name;
+  var suffix = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var re = new RegExp("\\s*" + suffix + "$");
+  var stripped = text.replace(re, "");
+  return stripped || text;
+}
+
+function addSectionTitle(container, cn, en, color) {
+  var d = document.createElement("div");
+  d.className = "sec-title";
+  d.style.setProperty("--sec", color);
+  d.innerHTML = '<span class="cn">' + cn + '</span><span class="en">' + en + '</span>';
+  container.appendChild(d);
+}
+
+function buildAxisCard(container, name, ax) {
+  var unit = name === "T" ? "°" : "mm";
+  var card = document.createElement("div");
+  card.className = "axis";
+  card.dataset.axis = name;
+  var displayName = shortAxisLabel(ax.label, name);
+  card.innerHTML =
+    '<div class="axis-top">' +
+      '<span class="axis-key">' + name + '</span>' +
+      '<span class="axis-name" title="' + ax.label + '">' + displayName + '</span>' +
+      '<span class="axis-pos"><b class="js-pos">' + ax.position.toFixed(1) + '</b><i>' + unit + '</i></span>' +
+    '</div>' +
+    '<div class="axis-ctl">' +
+      '<button class="jog-btn" data-axis="' + name + '" data-dir="-1" title="点动 ' + name + ' −">−</button>' +
+      '<input class="js-slider" type="range" min="' + ax.min + '" max="' + ax.max + '" step="' + (ax.jogStep / 5) + '" value="' + ax.position + '">' +
+      '<button class="jog-btn" data-axis="' + name + '" data-dir="1" title="点动 ' + name + ' +">+</button>' +
+    '</div>' +
+    '<div class="axis-meta"><span>' + ax.min + ' – ' + ax.max + ' ' + unit + '</span><span>步长 ' + ax.jogStep + ' ' + unit + '</span></div>';
+  container.appendChild(card);
+
+  var posEl = card.querySelector(".js-pos");
+  var sliderEl = card.querySelector(".js-slider");
+  axisUI[name] = { posLabel: posEl, slider: sliderEl, min: ax.min, max: ax.max };
+
+  var pct = ax.max > ax.min ? (ax.position - ax.min) / (ax.max - ax.min) * 100 : 0;
+  sliderEl.style.setProperty("--p", Math.max(0, Math.min(100, pct)).toFixed(1) + "%");
+
+  card.querySelectorAll(".jog-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var dir = parseFloat(btn.dataset.dir);
+      jogAxis(name, dir * ax.jogStep);
+    });
+  });
+  sliderEl.addEventListener("input", function() {
+    var v = parseFloat(sliderEl.value);
+    if (isNaN(v)) return;
+    posEl.textContent = v.toFixed(1);
+    var p = ax.max > ax.min ? (v - ax.min) / (ax.max - ax.min) * 100 : 0;
+    sliderEl.style.setProperty("--p", Math.max(0, Math.min(100, p)).toFixed(1) + "%");
+    scheduleMoveAxis(name, v);
+  });
+  sliderEl.addEventListener("change", function() {
+    var v = parseFloat(sliderEl.value);
+    if (!isNaN(v)) flushMoveAxis(name, v);
   });
 }
 
-// ---------------------------------------------------------------- 轴控制面板
+function buildWorkpieceCard(container, wp) {
+  if (!wp) return;
+  var card = document.createElement("div");
+  card.className = "wp-card";
+  card.innerHTML =
+    '<div class="wp-head"><span>工件  WORKPIECE  12″</span>' +
+      '<label class="wp-switch"><input type="checkbox" id="wp_loaded"' + (wp.loaded ? " checked" : "") + '> 已装载</label>' +
+    '</div>' +
+    '<div class="wp-grid">' +
+      '<div class="wp-field"><label>半径 mm</label><input type="number" id="wp_radius" value="' + wp.radius + '" step="5"></div>' +
+      '<div class="wp-field"><label>厚度 mm</label><input type="number" id="wp_thickness" value="' + wp.thickness + '" step="0.5"></div>' +
+      '<div class="wp-field"><label>X 偏置 mm</label><input type="number" id="wp_xoff" value="' + wp.xOffset + '" step="5"></div>' +
+    '</div>';
+  container.appendChild(card);
+  ["wp_loaded", "wp_radius", "wp_thickness", "wp_xoff"].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("change", setWorkpiece);
+  });
+}
+
 function buildAxisPanel(state) {
-  var panel = document.getElementById("panel");
-  panel.innerHTML = "";
-  var order = state.order || ["X", "Y1", "Z1", "Y2", "Z2", "T"];
-  order.forEach(function(name) {
-    var ax = state.axes[name];
-    if (!ax) return;
-    var group = document.createElement("div");
-    group.className = "axis-group";
-    group.innerHTML =
-      '<div class="axis-header"><span class="axis-name">' + name + '</span><span class="axis-label">' + ax.label + '</span><span class="axis-pos" id="pos_' + name + '">' + fmt(ax.position) + '</span></div>' +
-      '<div class="jog-row">' +
-        '<button class="jog-btn" data-axis="' + name + '" data-dir="-1">◀</button>' +
-        '<div class="slider-wrap"><input type="range" id="slider_' + name + '" min="' + ax.min + '" max="' + ax.max + '" step="' + (ax.jogStep / 5) + '" value="' + ax.position + '"></div>' +
-        '<button class="jog-btn" data-axis="' + name + '" data-dir="1">▶</button>' +
-      '</div>' +
-      '<div class="limit-hint">' + ax.min + ' … ' + ax.max + '（步长 ' + ax.jogStep + '）</div>';
-    panel.appendChild(group);
-
-    axisUI[name] = { posLabel: document.getElementById("pos_" + name), slider: document.getElementById("slider_" + name) };
-
-    // 点动按钮
-    group.querySelectorAll(".jog-btn").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        var axisName = btn.dataset.axis;
-        var dir = parseFloat(btn.dataset.dir);
-        jogAxis(axisName, dir * ax.jogStep);
-      });
-    });
-    // 滑块
-    axisUI[name].slider.addEventListener("input", function() {
-      moveAxis(name, parseFloat(axisUI[name].slider.value));
+  var container = document.getElementById("panelBody");
+  if (!container) return;
+  container.innerHTML = "";
+  axisUI = {};
+  if (!state || !state.axes) return;
+  var known = {};
+  var groups = [
+    { cn: "进给与回转", en: "FEED / ROTARY", color: "#e0a200", axes: ["X", "T"] },
+    { cn: "左侧主轴", en: "LEFT SPINDLE", color: "#2f7fa8", axes: ["Y2", "Z2"] },
+    { cn: "右侧主轴", en: "RIGHT SPINDLE", color: "#df8720", axes: ["Y1", "Z1"] }
+  ];
+  groups.forEach(function(g) {
+    var names = g.axes.filter(function(n) { return state.axes[n] && !known[n]; });
+    if (!names.length) return;
+    addSectionTitle(container, g.cn, g.en, g.color);
+    names.forEach(function(n) {
+      known[n] = true;
+      buildAxisCard(container, n, state.axes[n]);
     });
   });
-
-  // 工件控制
-  var wpSection = document.createElement("div");
-  wpSection.id = "workpiece-section";
-  wpSection.innerHTML =
-    '<div class="axis-header"><span class="axis-name">工件</span><span class="axis-label">晶圆参数</span></div>' +
-    '<div class="wp-row"><label>装载</label><input type="checkbox" id="wp_loaded" ' + (state.workpiece.loaded ? "checked" : "") + '></div>' +
-    '<div class="wp-row"><label>半径</label><input type="number" id="wp_radius" value="' + state.workpiece.radius + '" step="5" min="10"></div>' +
-    '<div class="wp-row"><label>厚度</label><input type="number" id="wp_thickness" value="' + state.workpiece.thickness + '" step="0.5" min="0.1"></div>' +
-    '<div class="wp-row"><label>X 偏置</label><input type="number" id="wp_xoff" value="' + state.workpiece.xOffset + '" step="5"></div>';
-  panel.appendChild(wpSection);
-  document.getElementById("wp_loaded").addEventListener("change", function() { setWorkpiece(); });
-  document.getElementById("wp_radius").addEventListener("change", function() { setWorkpiece(); });
-  document.getElementById("wp_thickness").addEventListener("change", function() { setWorkpiece(); });
-  document.getElementById("wp_xoff").addEventListener("change", function() { setWorkpiece(); });
+  var remaining = (state.order || []).filter(function(n) { return state.axes[n] && !known[n]; });
+  if (remaining.length) {
+    addSectionTitle(container, "其它轴", "OTHER AXES", "#6f7f87");
+    remaining.forEach(function(n) { buildAxisCard(container, n, state.axes[n]); });
+  }
+  buildWorkpieceCard(container, state.workpiece);
 }
 
-// ---------------------------------------------------------------- 命令调用
-function moveAxis(name, target) {
+function updateAxisUI(axes) {
+  if (!axes) return;
+  for (var name in axes) {
+    var ui = axisUI[name];
+    if (!ui) continue;
+    var pos = axes[name].position;
+    if (typeof pos !== "number") continue;
+    ui.posLabel.textContent = pos.toFixed(1);
+    if (document.activeElement !== ui.slider) ui.slider.value = pos;
+    var pct = ui.max > ui.min ? (pos - ui.min) / (ui.max - ui.min) * 100 : 0;
+    ui.slider.style.setProperty("--p", Math.max(0, Math.min(100, pct)).toFixed(1) + "%");
+  }
+}
+
+// ---------------------------------------------------------------- 命令调用 / 队列
+var axisLatestTarget = {};
+var axisBusy = {};
+
+function applyStateFromMove(name, res) {
+  if (!currentState || !currentState.axes || !currentState.axes[name]) return;
+  currentState.axes[name].position = res.position;
+  applyState(currentState);
+}
+
+function sendLatestAxisMove(name) {
+  if (axisBusy[name]) return;
+  if (!Object.prototype.hasOwnProperty.call(axisLatestTarget, name)) return;
+  var target = axisLatestTarget[name];
+  axisBusy[name] = true;
   invoke("axis:move", { axis: name, target: target }).then(function(res) {
-    applyStateFromMove(res);
+    axisBusy[name] = false;
+    applyStateFromMove(name, res);
     report("axis:move " + name + " -> " + res.position + (res.blocked ? " (blocked)" : ""));
-  }).catch(function(e) { report("FAIL axis:move " + name + " " + e); });
+    if (Object.prototype.hasOwnProperty.call(axisLatestTarget, name) && axisLatestTarget[name] !== target) {
+      sendLatestAxisMove(name);
+    } else {
+      delete axisLatestTarget[name];
+    }
+  }).catch(function(e) {
+    axisBusy[name] = false;
+    delete axisLatestTarget[name];
+    report("FAIL axis:move " + name + " " + e);
+    showToast("轴运动失败（" + name + "）：" + e, "error");
+  });
 }
+
+function scheduleMoveAxis(name, target) {
+  axisLatestTarget[name] = target;
+  if (sliderTimers[name]) clearTimeout(sliderTimers[name]);
+  sliderTimers[name] = setTimeout(function() {
+    sliderTimers[name] = null;
+    sendLatestAxisMove(name);
+  }, 70);
+}
+
+function flushMoveAxis(name, target) {
+  axisLatestTarget[name] = target;
+  if (sliderTimers[name]) {
+    clearTimeout(sliderTimers[name]);
+    sliderTimers[name] = null;
+  }
+  sendLatestAxisMove(name);
+}
+
+function moveAxis(name, target) { flushMoveAxis(name, target); }
+
 function jogAxis(name, delta) {
   invoke("axis:jog", { axis: name, delta: delta }).then(function(res) {
-    applyStateFromMove(res);
+    applyStateFromMove(name, res);
     report("axis:jog " + name + " " + (delta >= 0 ? "+" : "") + delta + " -> " + res.position);
-  }).catch(function(e) { report("FAIL axis:jog " + name + " " + e); });
-}
-function setWorkpiece() {
-  invoke("machine:setWorkpiece", {
-    loaded: document.getElementById("wp_loaded").checked,
-    radius: parseFloat(document.getElementById("wp_radius").value),
-    thickness: parseFloat(document.getElementById("wp_thickness").value),
-    xOffset: parseFloat(document.getElementById("wp_xoff").value)
-  }).then(function(res) {
-    invoke("machine:getState").then(function(st) { applyState(st); });
-    report("machine:setWorkpiece ok");
-  }).catch(function(e) { report("FAIL machine:setWorkpiece " + e); });
-}
-function applyStateFromMove(res) {
-  // 局部更新：只改轴位置与干涉，不重建整个面板
-  if (!machineConfig._localState) machineConfig._localState = machineConfig.state;
-  var ls = machineConfig._localState;
-  ls.axes[res.name].position = res.position;
-  applyState(ls);
+  }).catch(function(e) {
+    report("FAIL axis:jog " + name + " " + e);
+    showToast("点动失败（" + name + "）：" + e, "error");
+  });
 }
 
-// ---------------------------------------------------------------- 工具栏
-document.getElementById("btnHome").addEventListener("click", function() {
+function setWorkpiece() {
+  var loadedEl = document.getElementById("wp_loaded");
+  var radiusEl = document.getElementById("wp_radius");
+  var thicknessEl = document.getElementById("wp_thickness");
+  var offEl = document.getElementById("wp_xoff");
+  if (!loadedEl || !radiusEl || !thicknessEl || !offEl) return;
+  invoke("machine:setWorkpiece", {
+    loaded: loadedEl.checked,
+    radius: parseFloat(radiusEl.value),
+    thickness: parseFloat(thicknessEl.value),
+    xOffset: parseFloat(offEl.value)
+  }).then(function() {
+    report("machine:setWorkpiece ok");
+    return invoke("machine:getState");
+  }).then(function(st) {
+    currentState = st;
+    applyState(st);
+    showToast("工件参数已更新", "ok");
+  }).catch(function(e) {
+    report("FAIL machine:setWorkpiece " + e);
+    showToast("工件参数无效：" + e, "error");
+  });
+}
+
+function showToast(msg, kind) {
+  var el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.className = "show" + (kind ? " " + kind : "");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() { el.className = ""; }, 3200);
+}
+
+// ---------------------------------------------------------------- 按钮动作
+function onHomeClick() {
   invoke("machine:home").then(function(res) {
+    currentState = res.state;
     applyState(res.state);
     report("machine:home");
-  }).catch(function(e) { report("FAIL machine:home " + e); });
-});
-document.getElementById("btnCheckCollision").addEventListener("click", function() {
+    showToast("全轴回零完成：六轴回到安全位", "ok");
+  }).catch(function(e) {
+    report("FAIL machine:home " + e);
+    showToast("回零失败：" + e, "error");
+  });
+}
+
+function onCheckCollisionClick() {
   invoke("machine:checkCollision").then(function(res) {
-    var n = res.collisions.length;
-    report("machine:checkCollision -> " + n + " pairs");
-    alert(n === 0 ? "无干涉" : "检测到 " + n + " 对冲突：\n" + res.collisions.map(function(p) { return p.join(" ↔ "); }).join("\n"));
-  }).catch(function(e) { report("FAIL machine:checkCollision " + e); });
-});
-document.getElementById("btnQuit").addEventListener("click", function() {
-  invoke("dicing:quit").then(function() { report("quit requested"); });
-});
+    var pairs = res.collisions || [];
+    report("machine:checkCollision -> " + pairs.length + " pairs");
+    if (pairs.length === 0) {
+      showToast("干涉检测通过：当前位姿无干涉", "ok");
+    } else {
+      var lines = pairs.map(function(p) { return p[0] + " ↔ " + p[1]; });
+      showToast("检测到 " + pairs.length + " 对干涉：\n" + lines.join("\n"), "error");
+    }
+  }).catch(function(e) {
+    report("FAIL machine:checkCollision " + e);
+    showToast("干涉检测失败：" + e, "error");
+  });
+}
+
+function onQuitClick() {
+  invoke("dicing:quit").then(function() { report("quit requested"); }).catch(function(e) {
+    report("FAIL dicing:quit " + e);
+  });
+}
+
+function bindControls() {
+  var home = document.getElementById("btnHome");
+  if (home) home.addEventListener("click", onHomeClick);
+  var check = document.getElementById("btnCheckCollision");
+  if (check) check.addEventListener("click", onCheckCollisionClick);
+  var quit = document.getElementById("btnQuit");
+  if (quit) quit.addEventListener("click", onQuitClick);
+
+  document.querySelectorAll("#viewbar .view-btn[data-view]").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      if (window.flyToPreset) window.flyToPreset(btn.dataset.view);
+    });
+  });
+  var tags = document.getElementById("btnTags");
+  if (tags) {
+    tags.addEventListener("click", function() {
+      labelsVisible = !labelsVisible;
+      tags.classList.toggle("toggle-on", labelsVisible);
+      spriteLabels.forEach(function(sp) { sp.visible = labelsVisible; });
+    });
+  }
+}
 
 // ---------------------------------------------------------------- 自检模式
 function runSelfCheck() {
@@ -605,20 +1952,36 @@ function runSelfCheck() {
     function() { return invoke("machine:checkCollision"); }
   ];
   var idx = 0;
+  function applyResult(res) {
+    if (!res) return;
+    if (res.state) {
+      currentState = res.state;
+      applyState(res.state);
+      return;
+    }
+    if (res.name !== undefined && res.position !== undefined &&
+        currentState && currentState.axes && currentState.axes[res.name]) {
+      currentState.axes[res.name].position = res.position;
+      applyState(currentState);
+    }
+  }
   function next() {
     if (idx >= steps.length) {
-      // 最终校验：回零后应无干涉
       invoke("machine:home").then(function(res) {
-        var clean = res.collisions.length === 0;
+        applyResult(res);
+        var clean = (res.collisions || []).length === 0;
         report(clean ? "PASS selfcheck: home clean" : "FAIL selfcheck: home still colliding");
+        invoke("dicing:quit");
+      }).catch(function(e) {
+        report("FAIL selfcheck home " + e);
         invoke("dicing:quit");
       });
       return;
     }
     steps[idx]().then(function(res) {
-      if (res && res.state) applyState(res.state);
-      idx++;
-      setTimeout(next, 200);
+      applyResult(res);
+      idx += 1;
+      setTimeout(next, 160);
     }).catch(function(e) {
       report("FAIL selfcheck step " + idx + " " + e);
       invoke("dicing:quit");
@@ -628,15 +1991,14 @@ function runSelfCheck() {
 }
 
 // ---------------------------------------------------------------- 渲染循环
-function animate() {
+function animate(now) {
   requestAnimationFrame(animate);
+  if (typeof now === "number" && window.stepCamTween) window.stepCamTween(now);
   renderer.render(scene, camera);
 }
 
-// 保存原始颜色（在 buildMachine 之后、首次 applyState 之前调用）
-// 用 MutationObserver 不行——直接在 buildScene 末尾调
-var _origBuildScene = buildScene;
-buildScene = function(geo) { _origBuildScene(geo); setTimeout(saveOriginalColors, 0); };
+bindControls();
+
 </script>
 </body>
 </html>

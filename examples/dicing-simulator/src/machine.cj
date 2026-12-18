@@ -10,17 +10,18 @@ import stdx.encoding.json.*
  * 限位校验、干涉判定、状态查询都该有一个唯一真相源，前端（three.js）只负责把它画出来。
  * 页面自己再存一份轴位置就会和宿漂移（和 typing-poem 把诗库放仓颉侧同一个理由）。
  *
- * 轴系布局（2026-12-18 与用户确认的「双切割头独立 Y+Z」）：
- *   · X   —— 工件工作台的进给轴（工件/晶圆随台在 X 向移动）；
- *   · Y1 / Z1 —— 1 号切割头：Y1 是滑座沿 Y 向定位，Z1 是主轴切深（向下为正）；
- *   · Y2 / Z2 —— 2 号切割头，与 1 号独立；
- *   · T   —— 工件旋转分度台（晶圆绕竖直轴旋转，用于划圆片 / 斜向切割）。
+ * 轴系布局（与用户确认的「双切割头独立 Y+Z」；站在上料区面向切割区时，右侧是 Y1、左侧是 Y2）：
+ *   · X   —— 工件工作台的进给轴（工件/晶圆随台在 X 向移动；X=0 进料区，X≈600 远端切割区）；
+ *   · Y1 / Z1 —— 右侧切割头：Y1 是滑座沿 Y 向定位，Z1 是主轴切深（向下为正）；
+ *   · Y2 / Z2 —— 左侧切割头，与右侧独立；
+ *   · T   —— 吸盘回转台（12 英寸晶圆绕竖直轴旋转，装在 X 工作盘上）。
  *
  * 坐标系约定（与前端 three.js 场景一致，画面里直觉可读）：
- *   · 机器 X → 世界 X（左右，工作台进给）；
- *   · 机器 Y → 世界 Z（前后，切割头滑座）；
+ *   · 面向切割区：世界 +X 是画面右侧，世界 +Z 朝向操作者（上料端）；
+ *   · 机器 X → 世界 -Z（进料端 X=0 在近端 +Z，X=600 到达远端切割区 Z=0）；
+ *   · 机器 Y → 世界 X（右侧 Y1=0 在最右侧 +280，向中央增大；左侧 Y2=0 在最左侧 -280，向中央增大）；
  *   · 机器 Z（切深，向下为正）→ 世界 -Y（竖直向下）；
- *   · 机器 T（绕竖直轴）→ 世界 Y 轴旋转。
+ *   · 机器 T（绕竖直轴）→ 随 X 工作盘绕世界 Y 轴旋转。
  * 单位一律 mm，角度一律度（deg）。
  *
  * 干涉判定用 **AABB（轴对齐包围盒）近似**：每个运动部件在「当前轴位姿」下算一个世界空间
@@ -33,11 +34,15 @@ import stdx.encoding.json.*
 // 这些是「一台典型双主轴划片机」的合理默认尺寸，做成常量集中放，将来要适配具体机型
 // 只改这一处。前端 machine:config 会拿到同一份，两边不会漂移。
 
-/** 工作台（X 进给）行程半宽：工件台在 X 向 ±X_STROKE 内移动 */
-let X_STROKE: Float64 = 150.0
+/** 工作台（X 进给）总行程：X=0 是前端进料位，正向进入远端切割区 */
+let X_STROKE: Float64 = 700.0
 
-/** 切割头滑座（Y）行程半宽：每个头的 Y 在 ±Y_STROKE 内移动 */
-let Y_STROKE: Float64 = 150.0
+/** 切割区在 X 轴上的位置：从进料端前进约 600 mm 到达远端龙门 */
+let X_CUT_ZONE: Float64 = 600.0
+
+/** 每个 Y 轴的总行程；面向切割区时右侧 Y1 与左侧 Y2 各自从外侧 0 向中央定位 */
+let Y_STROKE: Float64 = 560.0
+let Y_HALF_STROKE: Float64 = 280.0
 
 /** 主轴切深（Z）行程：0（最高/退刀）到 Z_STROKE（最深/切到工件） */
 let Z_STROKE: Float64 = 30.0
@@ -45,8 +50,8 @@ let Z_STROKE: Float64 = 30.0
 /** T 轴（工件旋转）范围：0 到 T_RANGE 度（分度台通常单向往返或连续，这里给 0..360） */
 let T_RANGE: Float64 = 360.0
 
-/** 工件（晶圆）默认半径与厚度：6 英寸晶圆半径 150mm 太大放不下本模型视野，用 75mm 示意 */
-let WAFER_RADIUS_DEFAULT: Float64 = 75.0
+/** 工件（晶圆）默认 12 英寸（Φ300，半径 150mm）与厚度（示意 2mm） */
+let WAFER_RADIUS_DEFAULT: Float64 = 150.0
 let WAFER_THICKNESS_DEFAULT: Float64 = 2.0
 
 /** 刀片（切割盘）半径与厚度 */
@@ -61,17 +66,17 @@ let CARRIAGE_HALF_H: Float64 = 30.0
 
 /**
  * Z=0（退刀/安全高位）时的刀片中心世界 Y。
- * 刀片中心 = SPINDLE_BASE_Y - Z（Z 是切深，向下为正）；Z=0 时刀片底在工件顶面之上，
- * Z 增大刀尖下降、切进工件——这是「切割」该有的干涉，不是 bug。
+ * 刀片中心 = SPINDLE_BASE_Y - Z（Z 是切深，向下为正）；刀片半径 25、默认晶圆顶面 y=20，
+ * 故 Z=0 时刀底在工件顶面上方 22mm，Z 降到 ≈22mm 刀刃才接触晶圆顶面并触发干涉。
  */
-let SPINDLE_BASE_Y: Float64 = 50.0
+let SPINDLE_BASE_Y: Float64 = 67.0
 
 /** 滑座中心 = 刀片中心 + CARRIAGE_RISE（滑座挂在刀片正上方，底面贴刀片顶不重叠） */
 let CARRIAGE_RISE: Float64 = 60.0
 
-/** 工作台台面（chuck）半尺寸：工件就坐在它上面 */
-let CHUCK_HALF_X: Float64 = 90.0
-let CHUCK_HALF_Z: Float64 = 90.0
+/** 真空吸盘（chuck）半径 170mm：可承托 12 英寸（Φ300，半径 150mm）晶圆；盘厚 18mm */
+let CHUCK_HALF_X: Float64 = 170.0
+let CHUCK_HALF_Z: Float64 = 170.0
 let CHUCK_THICKNESS: Float64 = 18.0
 
 /** 机架底座的台面高度（工件底面所在的世界 Y）：工作台进给在它之上 */
@@ -128,16 +133,16 @@ public class Axis {
 // ---------------------------------------------------------------- 工件
 
 /**
- * 工件（晶圆）：半径、厚度、是否装载、在台面上的 X 偏置
+ * 工件（晶圆）：半径、厚度、是否装载、在工作盘纵向上的 X 偏置
  *
- * 工件坐在 X 工作台上，所以工件的世界 X = 工作台 X 位置 + 工件偏置；
+ * 工件坐在 X 工作台上，所以工件的世界 Z = 工作盘纵向位置 + 工件偏置；
  * 工件绕竖直轴的旋转 = T 轴位置。
  */
 public class Workpiece {
     public var radius: Float64
     public var thickness: Float64
     public var loaded: Bool          // 台上有没有装工件
-    public var xOffset: Float64     // 工件相对台面中心的 X 偏置（mm）
+    public var xOffset: Float64     // 工件相对工作盘中心的纵向 X 偏置（mm）
 
     init(radius: Float64, thickness: Float64, loaded: Bool, xOffset: Float64) {
         this.radius = radius
@@ -228,14 +233,14 @@ public class DicingMachine {
         this.axes = HashMap<String, Axis>()
         this.order = ArrayList<String>()
         this.workpiece = Workpiece(WAFER_RADIUS_DEFAULT, WAFER_THICKNESS_DEFAULT, true, 0.0)
-        // X：工作台进给，±X_STROKE，回零在 0
-        this.addAxis(Axis("X", "工作台进给 X", -X_STROKE, X_STROKE, 0.0, 10.0))
-        // Y1 / Z1：1 号切割头——回零停放位 Y1=-60（与 2 号错开，避免双头重叠）
-        this.addAxis(Axis("Y1", "1号头定位 Y1", -Y_STROKE, Y_STROKE, -60.0, 10.0))
-        this.addAxis(Axis("Z1", "1号头切深 Z1", 0.0, Z_STROKE, 0.0, 5.0))
-        // Y2 / Z2：2 号切割头——回零停放位 Y2=+60
-        this.addAxis(Axis("Y2", "2号头定位 Y2", -Y_STROKE, Y_STROKE, 60.0, 10.0))
-        this.addAxis(Axis("Z2", "2号头切深 Z2", 0.0, Z_STROKE, 0.0, 5.0))
+        // X：工作盘从前端进料位 X=0 向远端切割区 X=600 进给，700 为最大行程
+        this.addAxis(Axis("X", "工作盘进给 X", 0.0, X_STROKE, 0.0, 10.0))
+        // Y1 / Z1：面向切割区右侧主轴，Y1=0 在最右侧，正向向中央移动
+        this.addAxis(Axis("Y1", "右侧主轴定位 Y1", 0.0, Y_STROKE, 0.0, 10.0))
+        this.addAxis(Axis("Z1", "右侧主轴切深 Z1", 0.0, Z_STROKE, 0.0, 5.0))
+        // Y2 / Z2：面向切割区左侧主轴，Y2=0 在最左侧，正向向中央移动
+        this.addAxis(Axis("Y2", "左侧主轴定位 Y2", 0.0, Y_STROKE, 0.0, 10.0))
+        this.addAxis(Axis("Z2", "左侧主轴切深 Z2", 0.0, Z_STROKE, 0.0, 5.0))
         // T：工件旋转分度台，0..T_RANGE
         this.addAxis(Axis("T", "工件旋转 T", 0.0, T_RANGE, 0.0, 5.0))
     }
@@ -302,8 +307,8 @@ public class DicingMachine {
      *   · carriage1 / 2     —— 两个切割头滑座（大块，可能碰工件/对面头）
      *   · wafer             —— 工件（被刀片切、被滑座碰）
      *
-     * 世界坐标映射见文件头：机器X→世界X，机器Y→世界Z，机器Z(切深向下)→世界-Y，T→绕世界Y旋转。
-     * 工件坐在台面上：工件底面世界 Y = TABLE_TOP_Y + CHUCK_THICKNESS（台厚），顶面再 +thickness。
+     * 世界坐标映射：机器X→世界-Z（进料端在 +Z，切割区 Z=0），机器Y→世界X（左右定位），
+     * 机器Z(切深向下)→世界-Y，T→绕世界Y旋转。工件坐在随 X 进给的工作盘上。
      */
     func collisionBoxes(): ArrayList<CollisionBox> {
         let out = ArrayList<CollisionBox>()
@@ -316,30 +321,30 @@ public class DicingMachine {
         // 工件顶面世界 Y（刀片切到它就是干涉）：台面顶 + 工件厚
         let waferTopY = TABLE_TOP_Y + CHUCK_THICKNESS + this.workpiece.thickness
         // 刀片中心世界 Y = SPINDLE_BASE_Y - Z（Z 是切深，向下为正）。
-        //   Z=0 时刀片在安全高位（底面在工件顶面之上），Z 增大刀尖下降、切进工件。
+        //   Z=0 时刀刃在晶圆顶面上方 22mm；Z 增至 ≈22mm 才接触顶面（默认厚 2mm，顶面 y=20）。
         // 滑座中心 = 刀片中心 + CARRIAGE_RISE（挂在刀片正上方，底面贴刀片顶不重叠）。
 
-        // 工件（若装载）：中心在 (x + xOffset, 顶面 - thickness/2, 0)，半尺寸 (radius, thickness/2, radius)
-        //   —— 用 radius 作 X/Z 半尺寸是圆片的外接近似（AABB 包圆）。T 旋转不改变外接 AABB，故忽略。
+        // 工件（若装载）：X=0 在进料端（世界 +Z），进入 X_CUT_ZONE 后位于世界 Z=0 的龙门下。
+        //   用 radius 作 X/Z 半尺寸是圆片的外接近似；T 旋转不改变外接 AABB，故忽略。
         if (this.workpiece.loaded) {
-            let wcx = x + this.workpiece.xOffset
+            let wcz = X_CUT_ZONE - (x + this.workpiece.xOffset)
             let wcy = waferTopY - this.workpiece.thickness / 2.0
             let r = this.workpiece.radius
-            out.add(CollisionBox("wafer", wcx, wcy, 0.0, r, this.workpiece.thickness / 2.0, r))
+            out.add(CollisionBox("wafer", 0.0, wcy, wcz, r, this.workpiece.thickness / 2.0, r))
         }
 
-        // 1 号头：滑座随 Y1 沿世界 Z 移动；刀片/滑座随 Z1 下降（世界 -Y）
-        //   刀片中心世界 (X=0, Y=SPINDLE_BASE_Y - z1, Z=y1)，绕竖直轴的盘 → (BLADE_THICKNESS/2, BLADE_RADIUS, BLADE_RADIUS) 外接
-        //   滑座中心 = 刀片中心 + CARRIAGE_RISE，竖直半高收窄到 CARRIAGE_HALF_H
-        out.add(CollisionBox("carriage1", 0.0, SPINDLE_BASE_Y - z1 + CARRIAGE_RISE, y1,
+        // 面向切割区：右侧是 Y1（Y1=0 在最右，向中央增大），左侧是 Y2（Y2=0 在最左，向中央增大）。
+        let y1World = Y_HALF_STROKE - y1
+        let y2World = -Y_HALF_STROKE + y2
+        // 两个切割头固定在世界 Z=0 的远端龙门，Z 轴负责向下切深。
+        // 刀片是竖直圆盘：主轴轴线沿世界 X，盘面为 YZ 平面，因此厚度沿 X、半径覆盖 Y 和 Z。
+        out.add(CollisionBox("carriage1", y1World, SPINDLE_BASE_Y - z1 + CARRIAGE_RISE, 0.0,
             CARRIAGE_HALF, CARRIAGE_HALF_H, CARRIAGE_HALF))
-        out.add(CollisionBox("blade1", 0.0, SPINDLE_BASE_Y - z1, y1,
+        out.add(CollisionBox("blade1", y1World, SPINDLE_BASE_Y - z1, 0.0,
             BLADE_THICKNESS / 2.0, BLADE_RADIUS, BLADE_RADIUS))
-
-        // 2 号头：同理，随 Y2 / Z2
-        out.add(CollisionBox("carriage2", 0.0, SPINDLE_BASE_Y - z2 + CARRIAGE_RISE, y2,
+        out.add(CollisionBox("carriage2", y2World, SPINDLE_BASE_Y - z2 + CARRIAGE_RISE, 0.0,
             CARRIAGE_HALF, CARRIAGE_HALF_H, CARRIAGE_HALF))
-        out.add(CollisionBox("blade2", 0.0, SPINDLE_BASE_Y - z2, y2,
+        out.add(CollisionBox("blade2", y2World, SPINDLE_BASE_Y - z2, 0.0,
             BLADE_THICKNESS / 2.0, BLADE_RADIUS, BLADE_RADIUS))
 
         return out
@@ -394,6 +399,7 @@ public class DicingMachine {
     static func geometryJson(): JsonObject {
         let o = JsonObject()
         o.put("xStroke", JsonFloat(X_STROKE))
+        o.put("xCutZone", JsonFloat(X_CUT_ZONE))
         o.put("yStroke", JsonFloat(Y_STROKE))
         o.put("zStroke", JsonFloat(Z_STROKE))
         o.put("tRange", JsonFloat(T_RANGE))

@@ -84,12 +84,33 @@ fi
 echo "[run] app = $APP"
 echo "[run] log = $LOG"
 
-# xvfb-run merges child stderr into stdout (AGENTS §4) -- put the redirect INSIDE.
-if [ -n "${DISPLAY:-}" ] && command -v xdpyinfo >/dev/null 2>&1 && xdpyinfo >/dev/null 2>&1; then
+# DISPLAY 存在 ≠ 显示器可用：SSH X11 转发失效时变量还在（本机实测 localhost:12.0 连不上、
+# 真正可用的是 ssh 监听的 :10），只看变量非空会让应用死在 `cannot open display` 而秒退。
+# 所以真去连一下（xdpyinfo / xdotool / xset 谁在就用谁，都没有就当不可用）；连不上且不在
+# Xvfb 内时，摘掉失效 DISPLAY 重起进 xvfb-run（口径同 scripts/e2e/lib.sh 的 e2e_ensure_display）。
+_display_ok() {
+  [ -n "${DISPLAY:-}" ] || return 1
+  if command -v xdpyinfo >/dev/null 2>&1; then xdpyinfo >/dev/null 2>&1 && return 0; fi
+  if command -v xdotool >/dev/null 2>&1; then xdotool getdisplaygeometry >/dev/null 2>&1 && return 0; fi
+  if command -v xset >/dev/null 2>&1; then xset q >/dev/null 2>&1 && return 0; fi
+  return 1
+}
+
+if [ -n "${CJ_DICING_IN_XVFB:-}" ]; then
+  # 已在 Xvfb 内重跑过：直接起，不再套层
+  "$APP" 2>"$LOG" &
+elif _display_ok; then
   "$APP" 2>"$LOG" &
 else
-  echo "[run] no usable DISPLAY; falling back to xvfb-run"
-  xvfb-run -a bash -c "\"$APP\" 2>\"\$0\"" "$LOG" &
+  if [ -n "${DISPLAY:-}" ]; then echo "[run] DISPLAY=$DISPLAY 连不上（探测失败），改用 Xvfb"; fi
+  if ! command -v xvfb-run >/dev/null 2>&1; then
+    echo "[run] ERROR: 无可用显示器且没有 xvfb-run，无法起窗。装 xvfb 或接上 X server。" >&2
+    exit 1
+  fi
+  # xvfb-run 会把子进程 stderr 并进 stdout（AGENTS §4）——重定向放进里层；env -u DISPLAY 摘掉失效值。
+  echo "[run] 改在 Xvfb 下重跑（1280x820x24）"
+  export CJ_DICING_IN_XVFB=1
+  exec env -u DISPLAY xvfb-run -a --server-args="-screen 0 1280x820x24" bash "$0" "$MODE"
 fi
 APP_PID=$!
 

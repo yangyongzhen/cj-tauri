@@ -252,6 +252,15 @@ if has_asset PACKED_VENDOR_B64; then
     done
 fi
 
+# three.js（只有用它的示例才有，与 pack-win-single.sh 同口径）：存根声明 PACKED_THREE_B64 即嵌
+# ui/vendor/three.min.js。typing-poem / dicing-simulator 这类 three.js 示例走这条；music 等没有就不写。
+THREE_B64=""
+if has_asset PACKED_THREE_B64; then
+    THREE_FILE="$WORK/app/$UI_REL/vendor/three.min.js"
+    [ -f "$THREE_FILE" ] || die "存根声明了 PACKED_THREE_B64，但缺 $THREE_FILE"
+    THREE_B64="$(b64 "$THREE_FILE")"
+fi
+
 CAPS_B64=""
 CAPS_N=0
 for f in "$CAP_SRC"/*.json; do
@@ -262,12 +271,15 @@ for f in "$CAP_SRC"/*.json; do
 done
 [ "$CAPS_N" -ge 1 ] || die "capabilities/ 下没有 json：单文件包必须把清单编进去，否则命令全被拒"
 
-echo "[winbuild] 生成内嵌资源：页面 ${#UI_B64} / vendor ${#VENDOR_B64} base64 字节，能力清单 $CAPS_N 份"
+echo "[winbuild] 生成内嵌资源：页面 ${#UI_B64} / three ${#THREE_B64} / vendor ${#VENDOR_B64} base64 字节，能力清单 $CAPS_N 份"
 {
     printf 'package %s\n\n' "$PKG_NAME"
     printf '/* 由 scripts/winbuild.sh 生成：内嵌资源（标准 base64，无换行）。**不要手工编辑**。\n'
     printf '   常量非空即「内嵌模式」；仓库里的同名文件是空存根，正常构建仍按相对路径读盘。 */\n'
     printf 'public let PACKED_UI_B64: String = "%s"\n' "$UI_B64"
+    if [ -n "$THREE_B64" ]; then
+        printf 'public let PACKED_THREE_B64: String = "%s"\n' "$THREE_B64"
+    fi
     if has_asset PACKED_VENDOR_B64; then
         printf 'public let PACKED_VENDOR_B64: String = "%s"\n' "$VENDOR_B64"
     fi

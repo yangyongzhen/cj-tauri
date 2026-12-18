@@ -1,262 +1,186 @@
 # cj-tauri
 
-A scaffold CLI for building desktop apps in the [Cangjie language](https://cangjie-lang.cn) — it brings
-Tauri's trio to Cangjie: a Cangjie backend (statically compiled) plus a system WebView frontend
-(HTML/CSS/JS), with the same three pieces Tauri has — a WebView host, a bidirectional IPC bridge
-(`invoke` / `resolve` / `event`), and a capability-based security model (capability allowlists).
+**Tauri, in Cangjie** — build hybrid desktop apps with a statically compiled
+[Cangjie language](https://cangjie-lang.cn) backend and a system WebView frontend (HTML/CSS/JS).
+No Rust core, no bundled Chromium: Windows uses WebView2, Linux uses WebKitGTK, and HarmonyOS PC
+uses ArkWeb. The same Cangjie business code, command layer and capability checks run on all three.
 
-- Repository and full documentation: <https://github.com/yangyongzhen/cj-tauri>
-- Current version: **2.1.3** (new in this release: `scripts/winbuild.sh` now pairs the Windows stdx
-  package with the installed `cjc` — a mismatched pair compiles and links fine but aborts at startup,
-  and under a GUI subsystem it leaves **no log at all** — plus the `cookie-export` round of Windows
-  fixes: `USERPROFILE` fallback for the home directory, an empty cookie filter that reads the whole
-  store instead of matching `about:blank`, a borrowed `ICoreWebView2CookieList` that was being
-  released, and a cookie reply buffer too small to stay valid JSON)
-- Current status: **Windows (WebView2), Linux (WebKitGTK) and HarmonyOS PC (ArkWeb) all run on real
-  hardware**; on the HarmonyOS side the menu capability bit and `fs` / `mqtt` / `redis` / `sqlite` /
-  `store` / `http` have been verified on a device
+- Repository / source / issues: <https://atomgit.com/qq8864/cj-tauri>
+- Documentation: [usage guide](https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md) ·
+  [changelog](https://atomgit.com/qq8864/cj-tauri/blob/main/CHANGELOG.md) ·
+  [website](https://yangyongzhen.github.io/cj-tauri/)
+- Current package version: **2.4.9**
+- Verified on real hardware: **Windows (WebView2)**, **Linux (WebKitGTK)** and
+  **HarmonyOS PC (ArkWeb, 2in1 desktop)**. Host feature coverage on HarmonyOS is still narrower
+  than on desktop — see [Platform status](#platform-status).
 
-## Prerequisite: the Cangjie SDK
+## What this package is
 
-**This package does not replace the Cangjie SDK.** Your app backend is Cangjie code, and
-`cj-tauri dev` / `build` invoke the SDK's `cjc` / `cjpm` to compile it. So install the SDK first
-(verified with version **1.2.0**, including **stdx**) and make it discoverable:
+`cj-tauri` is the scaffold CLI plus the framework sources, native bridge, official plugins,
+project templates and prebuilt CLI binaries. The **Cangjie SDK 1.2.1 or later is required to
+compile your app's backend** — SDK 1.2.0 has a toolchain bug that makes packaged exes crash on other
+systems; the CLI itself runs from a bundled prebuilt executable when one is present.
 
-```bash
-# Linux
-export CANGJIE_HOME=/opt/cangjie/cangjie
+- **One unified project**: a `cj-tauri.toml` manifest, one Cangjie business package (`src/`), and
+  `assets/` (page + capability manifests). `cj-tauri sync` derives target skeletons under
+  `targets/desktop` and `targets/ohos`; the business code is never copied.
+- **Bidirectional IPC bridge**: `invoke` / `resolve` / emitted events between WebView and Cangjie.
+- **Capability security model**: default-deny command/event allowlists, named permission sets,
+  path scopes (`deny` before `allow`, `..` and symlinks resolved), host egress allowlists, and a
+  runtime allow-list that accepts concrete values only. Commands dispatch asynchronously onto
+  worker threads; slow commands do not block the UI.
+- **14 official plugins**: `fs`, `dialog`, `shell`, `serial`, `store`, `clipboard`, `notification`,
+  `menu`, `mqtt`, `redis`, `log`, `http`, `ws`, `sqlite`.
+- **30 runnable example projects** in the repository (plus 4 HarmonyOS PC projects under
+  `examples/ohos*` and 3 scaffold templates). Each example ships an unattended self-check; the
+  repository includes ten ready-made Windows single-file example `.exe`s.
+- **Current test suite**: 357 framework unit tests, 19 CLI tests, 263 native C bridge self-check
+  assertions, plus scenario/E2E checks. See `scripts/test.sh` and `scripts/check-static.sh`.
 
-# Windows cmd
-set CANGJIE_HOME=D:\Program Files (x86)\Cangjie
-```
+## Requirements
 
-When `CANGJIE_HOME` is unset, the package probes the usual install locations (Windows
-`D:\Program Files (x86)\Cangjie`, Linux `/opt/cangjie/cangjie`). Three more variables are needed
-in some situations:
-
-| Variable | When you need it |
+| Component | Requirement |
 |---|---|
-| `CJ_TAURI_ROOT` | Running outside the cj-tauri repo when the framework root can't be located (`create` writes the framework path into your project) |
-| `CANGJIE_STDX` | Your app's `cjpm.toml` expands the stdx path via `${CANGJIE_STDX}`; the package probes the framework/project toml for it and falls back to this variable |
-| `CANGJIE_STDX_OHOS` | Only when building a HarmonyOS project (the HarmonyOS build of stdx; `build-hap.sh` locates its dynamic libraries through it) |
+| Node.js | >= 18 (runs the `cj-tauri` npm wrapper) |
+| Cangjie SDK | **1.2.1 or later is required** (verified with 1.2.1; packages built with SDK 1.2.0 crash on other systems). Set `CANGJIE_HOME` (or install in a probed default location). |
+| stdx | Use the stdx release matching your SDK generation — verified pair: **SDK 1.2.1 + stdx 1.2.1.1**. A mismatched pair can build and then crash at startup. |
+| Windows build | MinGW-w64 `gcc` (for the C bridge) and the WebView2 Runtime (included with Windows 11). |
+| Linux build | `gcc`, `pkg-config`, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev` (Debian/Ubuntu packages). |
+| HarmonyOS build | DevEco Studio 6.1 with the Cangjie plugin, signing configured, and `hdc` device access. |
 
-Self-check once it's installed:
+The npm package bundles **prebuilt static CLI executables** for `linux-x64` and `win32-x64`
+(`prebuilt/<platform>/cj-tauri[.exe]`, built with Cangjie SDK 1.2.1 + stdx 1.2.1.1). They let you
+run the CLI itself without an SDK; compiling your own app still needs the SDK. If a prebuilt binary
+is unavailable, the launcher falls back to a cached one-time source build.
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `CANGJIE_HOME` | Cangjie SDK root. Auto-probed in common locations when unset. |
+| `CANGJIE_STDX` | stdx directory used by framework/project `cjpm.toml` files. Use the static layer for regular builds; the default static build needs the `static/stdx` directory. |
+| `CJ_TAURI_ROOT` | Framework repository root when the CLI cannot locate it (e.g. running outside a project or from a source checkout). |
+| `CANGJIE_STDX_OHOS` | HarmonyOS build of stdx dynamic libraries (used by `build-hap.sh`). |
+| `CJ_TAURI_VERBOSE=1` | Print which prebuilt/cached CLI the npm wrapper selected. |
+
+Run the self-check first: `npx cj-tauri doctor`.
+
+## Quick start
 
 ```bash
-npx cj-tauri info        # prints the resolved framework / project / stdx / SDK / cjpm / C bridge
-```
+npx cj-tauri --version          # works without the SDK (uses bundled prebuilt CLI)
+npx cj-tauri doctor             # checks SDK / stdx / cjpm / C bridge and prints next steps
 
-Without the SDK the package prints a clear hint and install instructions instead of throwing
-`cjpm: command not found`. Note that `npx cj-tauri --version` works without the SDK.
-
-## Usage
-
-```bash
-npx cj-tauri create myapp --template app     # inline HTML, zero Node (the default template)
+npx cj-tauri create myapp --template app     # inline HTML, zero Node; default template
 cd myapp
-npx cj-tauri sync                            # derive the targets/ skeletons from the manifest (first run; idempotent)
-npx cj-tauri dev                             # build the C bridge + cjpm build + open the window
-
-npx cj-tauri create myapp-vue --template vue      # Vue 3 + Vite (frontend project under assets/ui/)
-npx cj-tauri create myapp-react --template react  # React 18 + Vite
-
-npx cj-tauri create myohos --template ohos        # HarmonyOS PC: same business code + targets/ohos
-npx cj-tauri create myohos --template ohos --bundle com.example.myapp --label "My App"
-
-npm i -g cj-tauri                  # or install globally and call cj-tauri <subcommand> directly
+npx cj-tauri sync                            # derive targets/ skeletons from cj-tauri.toml
+npx cj-tauri dev                             # build C bridge + cjpm build + open the window
 ```
 
-**One body of business code, skeletons derived per target** — `create` only generates the manifest and
-the business side; the platform skeletons are what `sync` produces:
+Other templates:
+
+```bash
+npx cj-tauri create myapp-vue --template vue       # Vue 3 + Vite (assets/ui/)
+npx cj-tauri create myapp-react --template react   # React 18 + Vite
+npx cj-tauri create myohos --template ohos         # HarmonyOS PC (same business code + targets/ohos)
+cd myohos
+npx cj-tauri sync ohos
+cd targets/ohos && bash build-hap.sh --install      # build hap + install + launch (hdc)
+```
+
+Install globally if you prefer a persistent command: `npm i -g cj-tauri`.
+
+## CLI commands
+
+| Command | What it does |
+|---|---|
+| `create <name> [--template app\|vue\|react\|ohos]` | Generate the unified project (manifest + `src/` + `assets/`). `--bundle` / `--label` apply to `ohos`; others derive from the name. |
+| `sync [desktop\|ohos]` | Derive `targets/` skeletons from `cj-tauri.toml` (idempotent; both ends by default). |
+| `dev` | Build the C bridge + `cjpm build` + open the window; Vue/React templates take over their Vite dev server. |
+| `build` | Build the C bridge + `cjpm build`; HarmonyOS uses `bash build-hap.sh` under `targets/ohos`. |
+| `run` | Run the built artifact; on HarmonyOS, `bash build-hap.sh --install`. |
+| `check` | Validate the manifest and assets, detect skeleton drift, run the three-way plugin/capability check. |
+| `info [--json]` | Environment + plugin inventory; `--json` prints the machine-readable manifest. |
+| `doctor` | Per-line environment diagnosis with concrete fixes for missing pieces. |
+| `help` | Usage. |
+
+## Unified project layout
 
 ```
 myapp/
-├── cj-tauri.toml           # app manifest — the single source of truth (id/version/window/assets/capability dir)
-├── cjpm.toml               # business package (a static library; skeletons reference it by path)
-├── src/main.cj             # business assembly point build(): AppSpec (zero platform knowledge)
+├── cj-tauri.toml            # manifest — single source of truth
+├── cjpm.toml                # business package (static library; skeletons reference it by path)
+├── src/main.cj              # business assembly point build(): AppSpec
 ├── assets/
-│   ├── ui/index.html       # frontend page (any web stack)
-│   └── capabilities/default.json   # capability allowlist (commands / events / permission sets)
-└── targets/                # generated by cj-tauri sync (don't hand-edit; check reports drift)
-    ├── desktop/            #   desktop executable (the launcher calls build())
-    └── ohos/               #   HarmonyOS hap project (DevEco + build-hap.sh)
+│   ├── ui/index.html        # frontend page
+│   └── capabilities/        # capability allowlist JSON
+└── targets/                 # generated by `cj-tauri sync` (don't hand-edit; `check` reports drift)
+    ├── desktop/             # desktop executable
+    └── ohos/                # HarmonyOS hap project (DevEco + build-hap.sh)
 ```
 
-| Subcommand | What it does |
-|---|---|
-| `create <name> [--template app\|vue\|react\|ohos]` | Generate the unified project (manifest + `src/` + `assets/`); `--bundle` / `--label` only matter for the `ohos` template, otherwise they're derived from the project name |
-| `sync [desktop\|ohos]` | Derive the `targets/` skeletons from the manifest (both ends by default; idempotent) |
-| `dev` | Build the C bridge + `cjpm build` + launch the app; Vite templates take over their dev server (HMR) |
-| `build` | Build the C bridge + `cjpm build`; on HarmonyOS run `bash build-hap.sh` inside `targets/ohos` |
-| `run` | Run the built artifact; on HarmonyOS `bash build-hap.sh --install` (build + install + launch) |
-| `check` | Validate `cj-tauri.toml` (id / window / assets present) + `targets/` skeleton drift + three-way plugin comparison |
-| `info [--json]` | Environment self-check (run this first when troubleshooting); `--json` prints only the plugin manifest, machine-readable |
-| `doctor` | Environment self-check with a verdict per line (each line says what to do if it's missing) |
-| `help` | Help |
+Manifest fields include `[app]` (`id`, `name`, `version`, `package`, optional `icon`), `[[windows]]`,
+`[assets]` (`root`, `page`), `[capabilities]` (`dir`), `[links]` (`desktop-linux`,
+`desktop-windows`, `ohos` link options), and `[ohos] permissions` (`[]` = no permission declared;
+omitted = template default). `[app] icon` points to a directory with `background.png`,
+`foreground.png` and `startIcon.png`, copied into the HarmonyOS skeleton by `sync ohos`.
 
-## HarmonyOS PC (`--template ohos`)
+## Single-file Windows packaging
 
-The same framework with a different host: desktop uses WebView2 / WebKitGTK, HarmonyOS PC uses **ArkWeb**,
-while the page layer, the command layer and capability validation stay untouched. `--template ohos` still
-generates that **unified project** (`cj-tauri.toml` + `src/` + `assets/`), only the manifest carries the
-HarmonyOS side (`[app] id` is the `bundleName`); the DevEco project is a product of `sync`, landing in
-`targets/ohos/`:
+For unified projects, use the manifest mode of either packer:
 
 ```bash
-npx cj-tauri create myohos --template ohos --bundle com.example.myapp --label "My App"
-cd myohos
-npx cj-tauri sync ohos             # derive targets/ohos (DevEco skeleton + the page and capability manifest in rawfile)
-cd targets/ohos
-bash build-hap.sh --install        # build the hap + install via hdc + aa start
+# On Windows (Git Bash/MSYS):
+bash scripts/pack-win-single.sh --manifest <project-root> [output-dir]
+
+# On Linux (cross-compile Windows exe; needs mingw-w64 + Windows stdx static layer):
+bash scripts/winbuild.sh --manifest <project-root> [output-dir]
 ```
 
-`targets/ohos/` is a standard DevEco project (`entry/` + `AppScope/` + `build-profile.json5` +
-`hvigorfile.ts`), and the HarmonyOS-specific layer is thin:
+`--manifest` reads `cj-tauri.toml` and generates a thin launcher package that depends on the
+business package by `path`; it does not copy/rename business source and does not require
+`src/packed_assets.cj` stubs. Pages and capability manifests are embedded as base64. Existing
+old-form examples still use the positional mode and their `src/packed_assets.cj` stubs.
 
-| Path | Purpose |
-|---|---|
-| `entry/src/main/cangjie/main_ability.cj` | UIAbility: `ArkWebRuntime.configure(filesDir)` → `spawn { run() }` off the UI thread → wait for the host to register, then `loadContent` |
-| `entry/src/main/cangjie/app_host.cj` | the `@Component` ArkWeb host + bidirectional bridge (**must live in the app module**; a framework package referencing ArkUI crashes at startup); calls the business `build()` in your `assets/` |
-| `entry/src/main/resources/rawfile/` | `index.html` and the capability manifest (real files copied in from `assets/`) |
-| `build-hap.sh` | the single build entry: probes DevEco / stdx, runs hvigor with `--no-daemon`, optional `--install` |
+`[links] desktop-windows` or `CJ_SINGLE_LINK_OPTION` may reference GCC-LTO static `.a` archives
+(containing `__gnu_lto_slim`). The packers automatically convert them to machine-code objects via
+`gcc -O2 -r -nostdlib --whole-archive`, then run the PE `.pdata`/directory post-fix
+(`scripts/lib/fix_pe_pdata.c`) after linking. Plain `.a` archives are left untouched.
 
-Two prerequisites:
+## Platform status
 
-- **DevEco Studio 6.1** (with the Cangjie plugin) and signing already configured. `build-hap.sh` finds the
-  install root via `DEVECO_WIN` (default `D:\oh\DevEcoStudio`) and the HarmonyOS build of stdx's dynamic
-  libraries via `CANGJIE_STDX_OHOS`; when either is missing the script says exactly which one.
-- A device with **developer mode + USB debugging** on, so `hdc` lists it; `aa start` needs the **screen unlocked**.
+- **Windows (WebView2)** and **Linux (WebKitGTK)**: real-hardware verified; host capabilities
+  include native menus, tray, file drop, global hotkeys, dialogs and clipboard plugins.
+- **HarmonyOS PC (ArkWeb, 2in1)**: host implemented on the Cangjie side (no C bridge), verified on
+  a device for page load, IPC round-trips, multi-window label routing, menu capability and
+  app-side declarative dialogs. HarmonyOS host capability coverage is intentionally reported bit
+  by bit: only the menu bit is enabled; dialogs/clipboard are plugin commands, not host bits.
+  Clipboard write is verified; read is blocked by system permission requirements. Serial on
+  HarmonyOS is currently a degraded backend (no usable USB-serial driver path on the tested
+  device; ArkTS/Napi interop is not available in pure Cangjie processes). See the documentation
+  for the per-feature matrix.
+- **macOS**: not supported/tested in this release.
 
-The project defaults to desktop form factor: `deviceTypes` in `module.json5` is `2in1`, and
-`cangjieOptions.checkDeviceTypes = false` in `entry/build-profile.json5` (the plugin only allows
-`phone` / `tablet` by default, and writing `2in1` fails with `01103012`). The window **does not touch the
-size** and keeps the system default rectangle (measured at `2090×1394`, about two thirds of the screen
-width and centered).
+## Current release notes (2.4.9)
 
-Known limitations: signing is configured in DevEco (the command line does not auto-sign, and changing the
-`bundleName` requires re-signing); two projects under the same debug signature evict each other's install;
-single window with no native dialogs yet (those two capability bits honestly return 0); there is no usable
-C bridge, so host capabilities like `launchHidden` / serial / tray are not available on HarmonyOS. After
-editing pages or the capability manifest under `assets/`, re-run `cj-tauri sync ohos` (`targets/` is
-generated, and `check` reports it as drift).
+- **2.4.9** — refreshed this npm README (package page) to the 2.4.x feature set, current
+  requirements and platform status. No runtime API changes in this patch.
+- **2.4.8** — manifest `[app] icon` and `[ohos] permissions`; `--manifest` single-file packaging
+  for unified projects; automatic GCC-LTO `.a` conversion + PE `.pdata` post-fix in the packers;
+  new dual-spindle 12-inch dicing simulator example (`examples/dicing-simulator`, Y1 right / Y2
+  left, Z ≈ 22 mm touch height) and its fixes; website carousel expanded with `dds-inspector` and
+  `hanzi-game` ecosystem case screenshots.
+- **2.4.7** — prebuilt CLI rebuilt with Cangjie SDK 1.2.1 and stdx 1.2.1.1 (2.4.0-era binaries
+  could crash on some Windows systems).
+- **2.4.4–2.4.6** — prebuilt `linux-x64` + `win32-x64` static CLI binaries in the npm package;
+  runner pinned to Ubuntu 22.04 for broader glibc compatibility; PE strip fallback fixed.
+- **2.4.0–2.4.3** — `app.dataDir()`, `app.readAssetBytes()` / `AssetResolver.readBytes` for
+  binary assets on desktop and HarmonyOS; CLI diagnostics (`info` WebView2Loader check, stdx
+  path resolution, `create --help` no longer creates a directory); `sign --login/--auto` fixes and
+  OpenSSL DLL distribution; prebuilt CLI packaging added.
 
-How to prove it works on a device (hilog, `CjTauri` tag):
-
-```
-host registered after N polls label=main
-host pageUrl label=main url="file:///.../files/cj-tauri-main.html"
-page begin label=main
-main window keeps system default 2090x1394 px at density 190% on screen 3120x2080
-```
-
-## What this wrapper layer does
-
-- **One cross-platform entry point**: Windows / Linux / Git Bash all use the same `cj-tauri` command, with
-  no more separate `.bat` and `.sh`;
-- **Environment self-check**: locating `cjpm` and the SDK runtime libraries, and assembling `PATH` /
-  `LD_LIBRARY_PATH`, all happen here;
-- **Obtaining the CLI itself**: the packaged prebuilt binary is preferred (`prebuilt/<platform-arch>/`);
-  otherwise the CLI sources are copied to `~/.cache/cj-tauri/<version>/`, built once with the local
-  `cjpm build` and cached — nothing is written into the install directory, so a global install can stay
-  read-only;
-- **Data directories**: `$XDG_CACHE_HOME/cj-tauri` on Linux (default `~/.cache/cj-tauri`),
-  `%LOCALAPPDATA%\cj-tauri` on Windows.
-
-Known limitation: the first `dev` / `build` builds the C bridge into the **framework directory's `native/`**
-(that's where the app's `cjpm.toml` link options point), so the package install directory must be writable;
-if you installed under a read-only path, run from inside the repository instead.
-
-## Changes in 2.1.3
-
-- **Windows single-file builds use the cjc-matched stdx**: `scripts/winbuild.sh` defaulted to the
-  `1.0.5.1` Windows stdx while `cjc` was `1.2.0`. That pair builds, links and ships, but the app
-  aborts at startup — and with `--subsystem=windows` stderr is not connected, so double-clicking a
-  broken exe produced **no log whatsoever**. The default now points at the matched package
-  (log line `[winbuild] cjc 1.2.0 + windows stdx 1.2.0.1`) and a guard refuses to build when the
-  major/minor versions differ.
-- `examples/cookie-export` Windows fixes: `homeDir()` falls back to `USERPROFILE` (and only wins when
-  the directory really exists), an empty cookie filter reads the whole store instead of matching the
-  `about:blank` URL, the borrowed `ICoreWebView2CookieList` is no longer released (it crashed the
-  WebView2 process with `0xc0000005`), and the cookie reply buffer is large enough to stay valid JSON.
-
-For the full list see `[2.1.3] - 2026-11-06` in the repository's `CHANGELOG.md`.
-
-## Changes in 2.1.2
-
-- **Native CookieManager bridge**: `WebViewHost.cookiesJson(filter)` (C side `cj_bridge_get_cookies`)
-  returns the whole cookie store as `{"ok":true,"cookies":[…]}` — `webkit_cookie_manager_get_all_cookies`
-  on Linux, `ICoreWebView2_2::getCookieManager` + `GetCookies` on Windows. Embedded page views share the
-  host's WebKit context / WebView2 environment, so **httpOnly** session cookies (`z_c0`, `sessionid`,
-  `UserToken`) are readable — the ones `document.cookie` can never see. Blocking on the outside,
-  asynchronous on the inside: the platform layer posts the read to the UI thread and the caller waits
-  with a timeout, reporting `ok=false` with a reason instead of hanging.
-- New `examples/cookie-export` app: embedded login for 5 platforms (CSDN / Zhihu / Juejin / OSChina /
-  Baijiahao), field validation against cspub's hard requirements, and export in both formats
-  (`~/.cspub/config.json` merged — other platforms' keys are preserved — plus `~/.cspub/cookie_<platform>`
-  at mode 600). Ships with 8 unit tests covering bridge-reply parsing, domain filtering, header assembly,
-  required-field checks and the merge-write.
-- **Fixed** the `GLib-GObject-CRITICAL: g_object_unref: assertion 'G_IS_OBJECT (object)' failed` printed
-  on every bridge round-trip on Linux: `on_js_done` used the deprecated `webkit_web_view_run_javascript`,
-  whose finished result must not be unreffed as a `GObject` on WebKitGTK 2.52. Switched to
-  `evaluate_javascript` (`JSCValue`, transfer full) — warning gone, bridge builds warning-free.
-
-## Changes in 2.1.1
-
-- **Serial command groups** (issue #6-4): `IpcHub.registerSerial(cmd, handler, group)` /
-  `TauriApp.registerSerial` — commands in the same group execute strictly in **arrival order**,
-  while other groups and plain commands keep the concurrent semantics. Guaranteed by structure:
-  dispatch happens on the bridge's message-callback thread, so enqueue order is arrival order,
-  and each group has a single worker draining the queue under one lock. ai-chat's five web-tab
-  commands are enrolled in the `webtab` group (the front-end queue stays — page emission order
-  and host execution order are two halves of the same guarantee).
-- **sync keeps the launcher on the business package's framework path** (issue #6-1): the launcher's
-  `cjTauri` dependency now reads the path the business package declares in its own `cjpm.toml`
-  (relative paths absolutized against the project root), so editing that path no longer causes
-  a cjpm module conflict between two framework copies.
-- **The desktop launcher locates its assets** (issue #6-2/3): `assets/` and `capabilities/` are
-  found by walking up two levels, so running the binary straight from `targets/desktop/` no longer
-  dies with "asset not found"; sync's next-steps output names the runtime library path
-  (`<framework>/native` for `libcjtbridge.so`).
-- New `examples/hello-world` (smallest runnable app, generated by this CLI) and
-  `docs/hello-world-入门教程.md` — a starter guide written from an actual npx-create-to-window run.
-
-For the full list see `[2.1.2] - 2026-11-05` in the repository's `CHANGELOG.md`.
-
-## Changes in 2.1.0
-
-- **New**: in-window multi-WebView views (`webview:*` — several page views inside one window with an LRU
-  cap of 4, which is what drives ai-chat's nine web-version tabs); the four commands `fs:mkdir` /
-  `fs:rename` / `fs:copy` / `fs:stat` (with overwrite and two-path scope validation); the `http` plugin's
-  HarmonyOS transport layer (over the `ohos.net.http` system stack, which brings https back); `sqlite` /
-  `serial` landing on HarmonyOS; a `notification` capability bit in `system:host`; a pointer to the SDK
-  download in the CLI's `doctor`.
-- **Fixed**: the Linux C bridge `duplicate member 'h'` compile error (the embedded view's geometry field
-  collided with the host pointer), ai-chat's embedded view not following the widening after the sidebar
-  collapses, and the documented state of the HarmonyOS host capability bits (the menu bit is verified on a
-  device, so it's no longer all zeros).
-- Verified on a HarmonyOS device: `fs` / `mqtt` / `redis` / `sqlite` / `store` / `http` and the menu
-  capability bit.
-
-For the full list see `[2.1.0] - 2026-10-25` in the repository's `CHANGELOG.md`.
-
-## Changes in 2.0.0
-
-- **Breaking**: removed the dead public APIs `setHostFactory` / `requireInjectedHost` (the framework's
-  single-slot host injection). Apps still calling them will fail to compile — and those calls never took
-  effect anyway (`requireInjectedHost` had no callers at all). Multi-host injection goes through
-  `registerHost(HostProvider)` (with priorities); the HarmonyOS host is built in.
-- **Fixed**: projects generated by `sync` wouldn't compile on Windows (TOML paths keeping backslashes
-  triggered `errLexEscape`, the HarmonyOS entry's `compile-option` had unescaped inner quotes, and
-  `url=\"…\"` in the generated sources was one escape level short); `cj-tauri check`'s three-way
-  comparison was always skipped on Windows because of the `main.exe` artifact name; the `modbus-poll`
-  example was missing the serial plugin import.
-- **Gates**: version validation grew from five sites to six (adding the website's `website/index.html`),
-  and the images / diagrams that share a source with `docs/` now get a byte-for-byte comparison — the
-  website is an independent copy that previously sat outside the gate, which is exactly why it went stale.
-
-For the full list see `[2.0.0] - 2026-10-23` in the repository's `CHANGELOG.md`.
+For full history see the [CHANGELOG](https://atomgit.com/qq8864/cj-tauri/blob/main/CHANGELOG.md).
 
 ## License
 
-[MIT](https://github.com/yangyongzhen/cj-tauri/blob/main/LICENSE) © 2026 yangyongzhen
-
+[MIT](https://atomgit.com/qq8864/cj-tauri/blob/main/LICENSE) © 2026 yangyongzhen

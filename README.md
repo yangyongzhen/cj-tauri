@@ -20,7 +20,7 @@ and twenty-odd runnable examples, each with an unattended self-check.
 </p>
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20HarmonyOS%20PC-blue)](#examples)
-[![Cangjie](https://img.shields.io/badge/SDK-1.2.0%2B-ff69b4)](https://cangjie-lang.cn)
+[![Cangjie](https://img.shields.io/badge/SDK-1.2.1%2B-ff69b4)](https://cangjie-lang.cn)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 [Get started](#getting-started) · [Why cj-tauri](#why-cj-tauri) · [Security](#security-model-claims-you-can-check) ·
@@ -62,8 +62,9 @@ npx cj-tauri create myapp        # no install needed
 cd myapp && npx cj-tauri dev     # takes over the Vite dev server (Vue/React templates), HMR in-window
 ```
 
-Prerequisites: the Cangjie SDK **1.2.0** and stdx **1.2.0.1** (a matching pair — mixing
-generations compiles fine and then crashes on startup). Windows additionally needs mingw gcc and
+Prerequisites: the Cangjie SDK **1.2.1 or later** and its matching stdx (verified pair:
+SDK **1.2.1** + stdx **1.2.1.1** — mixing generations compiles fine and then crashes on startup).
+Windows additionally needs mingw gcc and
 the WebView2 Runtime, bundled with Win11; Linux needs `libwebkit2gtk-4.1-dev`.
 **[Environment setup →](docs/使用文档.md#2-环境准备)** has the download links for both (SDK from the
 official download center, stdx from the AtomGit releases), the install layout, and the command

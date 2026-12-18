@@ -32,6 +32,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/lib/single-manifest.sh"
 
 die() { echo "[pack-single] $*" >&2; exit 1; }
 
@@ -55,12 +56,29 @@ to_posix() {
 # （实测 errLexEscape → cjpm build failed），写反斜杠就得再叠一层转义，正斜杠两边都认。
 to_win()     { printf '%s' "$1" | sed -e 's|^/\([A-Za-z]\)/|\U\1:/|'; }
 
-EXAMPLE="${1:-$ROOT/examples/typing-poem}"
+# 用法：
+#   bash scripts/pack-win-single.sh [示例目录] [输出目录]          # 老形态（自带 packed_assets 存根）
+#   bash scripts/pack-win-single.sh --manifest <工程根> [输出目录]  # 新形态（cj-tauri.toml + 业务 static 包）
+MANIFEST_MODE=0
+OUT_ARG=""
+if [ "${1:-}" = "--manifest" ]; then
+    MANIFEST_MODE=1
+    [ -n "${2:-}" ] || die "用法: bash scripts/pack-win-single.sh --manifest <新形态工程根> [输出目录]"
+    EXAMPLE="$2"
+    OUT_ARG="${3:-}"
+else
+    EXAMPLE="${1:-$ROOT/examples/typing-poem}"
+    OUT_ARG="${2:-}"
+fi
 [ -d "$EXAMPLE" ] || die "示例不存在: $EXAMPLE"
 EXAMPLE="$(cd "$EXAMPLE" && pwd)"   # 取绝对路径：构建副本要 cd 进去跑，相对路径会飘
-OUT_ROOT="${2:-$EXAMPLE/dist-single}"
+OUT_ROOT="${OUT_ARG:-$EXAMPLE/dist-single}"
 NAME="$(basename "$EXAMPLE")"
 EXE="$OUT_ROOT/$NAME.exe"
+if [ "$MANIFEST_MODE" = 1 ]; then
+    [ -f "$EXAMPLE/cj-tauri.toml" ] || die "--manifest 需要工程根有 cj-tauri.toml: $EXAMPLE"
+    [ -f "$EXAMPLE/cjpm.toml" ] || die "--manifest 工程缺业务包 cjpm.toml: $EXAMPLE"
+fi
 
 # ---------- 环境 ----------
 if [ -z "${CANGJIE_HOME:-}" ]; then
@@ -98,6 +116,11 @@ done
 WORK="$OUT_ROOT/work"
 rm -rf "$WORK" "$EXE"
 mkdir -p "$WORK/bridge" "$WORK/app" "$OUT_ROOT"
+BUILD_PKG=""
+BIZ_PKG=""
+EXTRA_DEP_LINE=""
+MANIFEST_LINK_ARG=""
+RAW_USER_LINK="${CJ_SINGLE_LINK_OPTION:-}"
 
 # ---------- ① 静态桥：编 libcjtbridge.a，并把 WebView2Loader.dll 的字节编进去 ----------
 LOADER_DLL="$NATIVE/webview2/WebView2Loader.dll"
@@ -171,7 +194,54 @@ echo "[pack-single] 编译静态桥 libcjtbridge.a"
 BRIDGE_LIB="$WORK/bridge/libcjtbridge.a"
 [ -f "$BRIDGE_LIB" ] || die "静态桥编译失败"
 
-# ---------- ② 构建副本：拷示例 + 生成内嵌资源 ----------
+# ---------- ② 构建副本：--manifest 新形态生成 launcher / 老示例拷源 + 生成内嵌资源 ----------
+if [ "$MANIFEST_MODE" = 1 ]; then
+    # 新形态（issue #12）：只生成一个薄 launcher 包（src/main.cj + packed_assets.cj），
+    # 业务包按 path 依赖原工程（保留其全部外部依赖，不复制源码、不改包名）。
+    APP_PKG="$(manifest_value "$EXAMPLE" app package)"
+    if [ -z "$APP_PKG" ]; then
+        APP_PKG="$(awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ {print $2; exit}' "$EXAMPLE/cjpm.toml")"
+    fi
+    [ -n "$APP_PKG" ] || die "--manifest 读不到清单 [app] package 与 $EXAMPLE/cjpm.toml package.name"
+    APP_NAME="$(manifest_value "$EXAMPLE" app name)"
+    [ -n "$APP_NAME" ] || APP_NAME="$NAME"
+    ASSETS_ROOT="$(manifest_value "$EXAMPLE" assets root)"
+    [ -n "$ASSETS_ROOT" ] || ASSETS_ROOT="assets"
+    PAGE_REL="$(manifest_value "$EXAMPLE" assets page)"
+    [ -n "$PAGE_REL" ] || PAGE_REL="ui/index.html"
+    CAPS_REL="$(manifest_value "$EXAMPLE" capabilities dir)"
+    [ -n "$CAPS_REL" ] || CAPS_REL="assets/capabilities"
+    UI_FILE="$(manifest_abs "$EXAMPLE" "$ASSETS_ROOT/$PAGE_REL")"
+    CAP_SRC="$(manifest_abs "$EXAMPLE" "$CAPS_REL")"
+    [ -f "$UI_FILE" ] || die "--manifest 找不到清单页面：$UI_FILE（[assets] root=$ASSETS_ROOT page=$PAGE_REL）"
+    [ -d "$CAP_SRC" ] || die "--manifest 找不到能力清单目录：$CAP_SRC（[capabilities] dir）"
+    WIN_TITLE="$(manifest_value "$EXAMPLE" windows title)"
+    [ -n "$WIN_TITLE" ] || WIN_TITLE="$APP_NAME"
+    WIN_W="$(manifest_value "$EXAMPLE" windows width)"
+    case "$WIN_W" in ''|*[!0-9]*) WIN_W=1100 ;; esac
+    WIN_H="$(manifest_value "$EXAMPLE" windows height)"
+    case "$WIN_H" in ''|*[!0-9]*) WIN_H=720 ;; esac
+    LINK_WIN="$(manifest_value "$EXAMPLE" links desktop-windows)"
+    case "$LINK_WIN" in *'"'*|*$'\n'*|*$'\r'*) die "清单 [links] desktop-windows 不能含双引号或换行" ;; esac
+    if [ -n "$LINK_WIN" ]; then
+        RAW_USER_LINK="$LINK_WIN $RAW_USER_LINK"
+    fi
+    b64_manifest() { base64 -w0 "$1" 2>/dev/null || base64 "$1" | tr -d '\n'; }
+    UI_B64="$(b64_manifest "$UI_FILE")"
+    CAPS_B64=""
+    CAPS_N=0
+    for f in "$CAP_SRC"/*.json; do
+        [ -f "$f" ] || continue
+        piece="$(b64_manifest "$f")"
+        if [ -z "$CAPS_B64" ]; then CAPS_B64="$piece"; else CAPS_B64="$CAPS_B64,$piece"; fi
+        CAPS_N=$((CAPS_N + 1))
+    done
+    [ "$CAPS_N" -ge 1 ] || die "--manifest 能力清单目录下没有 json：$CAP_SRC"
+    BIZ_PKG="$APP_PKG"
+    BUILD_PKG="${APP_PKG}_app"
+    echo "[pack-single] --manifest 新形态：业务包 $BIZ_PKG（path 依赖 $EXAMPLE），页面 $(stat -c%s "$UI_FILE") 字节，能力清单 $CAPS_N 份"
+    emit_single_manifest_sources "$WORK/app/src" "$BUILD_PKG" "$BIZ_PKG" "$WIN_TITLE" "$WIN_W" "$WIN_H" "$UI_B64" "$CAPS_B64" 0
+else
 # 布局两套都收：老示例是工程根的 `ui/` + `capabilities/`；新形态（清单 + 业务 static 包）放在
 # `assets/ui` + `assets/capabilities`；也允许混搭（cookie-export 就是页面在 `assets/ui`、
 # 清单留在根）。这里把两种来源都解析成 UI_SRC / CAP_SRC，构建副本按来源原样摆放——
@@ -195,6 +265,7 @@ fi
 # 包名从示例的 cjpm.toml 抄（仓颉按包名找模块，生成的 packed_assets.cj 必须与源码同包）
 PKG_NAME="$(awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ {print $2; exit}' "$EXAMPLE/cjpm.toml")"
 [ -n "$PKG_NAME" ] || die "读不到 $EXAMPLE/cjpm.toml 的 package.name"
+BUILD_PKG="$PKG_NAME"
 
 # 内嵌哪几个常量以示例的存根为准：存根里 `public let PACKED_*_B64: String = ""` 的一行
 # 就是「这个示例要内嵌它」——examples/music 没有 three.js，生成时就不写那一条。
@@ -273,6 +344,20 @@ echo "[pack-single] 生成内嵌资源：页面 ${#UI_B64} / three.js ${#THREE_B
     fi
     printf 'public let PACKED_CAPS_B64: String = "%s"\n' "$CAPS_B64"
 } > "$WORK/app/src/packed_assets.cj"
+fi
+
+# ---------- ②c 用户链接选项：GCC-LTO 静态库自动转纯机器码（issue #17） ----------
+# 指向 GCC-LTO 归档（含 __gnu_lto_slim 中间码）的 .a 项先经 gcc -r --whole-archive 编成
+# 机器码 .o 再交给 ld.lld；普通 .a 原样保留。来源：--manifest 的 [links] desktop-windows、
+# 或旧形态环境变量 CJ_SINGLE_LINK_OPTION（供没有清单的老工程/实测仓库复用）。
+if [ -n "$RAW_USER_LINK" ]; then
+    if ! RAW_USER_LINK_REWRITTEN="$(lto_rewrite_link_options "$EXAMPLE" "$WORK/lto" "gcc" "$RAW_USER_LINK")"; then
+        die "用户链接选项里的 GCC-LTO 静态库转换失败（检查 [links] desktop-windows / CJ_SINGLE_LINK_OPTION）"
+    fi
+    if [ -n "$RAW_USER_LINK_REWRITTEN" ]; then
+        MANIFEST_LINK_ARG=" $RAW_USER_LINK_REWRITTEN"
+    fi
+fi
 
 # ---------- ③ cjpm.toml：静态链接三件套 + 静态桥 ----------
 # 包名上面已经从示例抄好（PKG_NAME），这里只负责写构建配置。
@@ -280,6 +365,11 @@ echo "[pack-single] 生成内嵌资源：页面 ${#UI_B64} / three.js ${#THREE_B
 # cjpm.toml 里出现的路径都要盘符形式（cjpm 与它拉起的 gcc 都是原生 Windows 程序，
 # 看到 /d/... 会当成「当前盘根目录下的 d 目录」）
 DEP_PATH="$(to_win "$ROOT")"
+if [ "$MANIFEST_MODE" = 1 ]; then
+    # 保留新形态业务包的依赖行：launcher 只依赖 cjTauri 与业务包两棵模块
+    PROJECT_DEP="$(to_win "$EXAMPLE")"
+    EXTRA_DEP_LINE="  $BIZ_PKG = { path = \"$PROJECT_DEP\" }"
+fi
 BRIDGE_ARG="$(to_win "$BRIDGE_LIB")"
 # 资源对象必须**当链接输入直接给 ld.lld**，不能放进 libcjtbridge.a：静态库按需提取，
 # 资源对象没有任何符号引用，塞进去链接器根本不取——实测那样打出来的 exe 连 `.rsrc` 节
@@ -293,13 +383,14 @@ STDX_PATH="$(to_win "$STDX_STATIC")"
 cat > "$WORK/app/cjpm.toml" <<TOML
 [package]
   cjc-version = "1.0.5"
-  name = "$PKG_NAME"
+  name = "$BUILD_PKG"
   version = "0.1.0"
   output-type = "executable"
   compile-option = "--static --static-std --static-libs"
 
 [dependencies]
   cjTauri = { path = "$DEP_PATH" }
+$EXTRA_DEP_LINE
 
 [target.x86_64-w64-mingw32]
   # 注意：本 heredoc **不加引号**（$PKG_NAME / $BRIDGE_ARG 等要展开），所以下面注释里的反引号
@@ -318,7 +409,7 @@ cat > "$WORK/app/cjpm.toml" <<TOML
   # parameter: -mwindows\`），取值也只有 GNU 那套（console/windows/native/posix——写 \`gui\`
   # 会报 \`ld.lld: error: unknown subsystem: gui\`）。
   # 子系统只管「分不分配控制台」：从终端带重定向启动时 stderr 照旧落到文件，取证链路不变。
-  link-option = "$BRIDGE_ARG$ASSET_LINK_ARG -lole32 -loleaut32 -luuid -luser32 -lgdi32 -ladvapi32 -lcomdlg32 -lcrypt32 --subsystem=windows"
+  link-option = "$BRIDGE_ARG$ASSET_LINK_ARG -lole32 -loleaut32 -luuid -luser32 -lgdi32 -ladvapi32 -lcomdlg32 -lcrypt32 --subsystem=windows$MANIFEST_LINK_ARG"
 
 [target.x86_64-w64-mingw32.bin-dependencies]
     path-option = ["$STDX_PATH"]
@@ -350,6 +441,15 @@ elif command -v llvm-objcopy >/dev/null 2>&1 && [ -f "$CANGJIE_HOME/third_party/
     echo "[pack-single] strip(llvm-objcopy 回退): $SIZE_RAW → $(stat -c%s "$EXE") 字节"
 else
     echo "[pack-single] 警告: strip 失败，保留未裁剪的 exe（$SIZE_RAW 字节）" >&2
+fi
+
+# LTO 合并对象（尤其带资源对象）链接后：清理/排序 .pdata、复核 PE 异常/资源目录
+if [ -f "$WORK/lto/converted" ]; then
+    echo "[pack-single] LTO 合并产物：执行 PE .pdata / 资源目录后处理"
+    if ! FIXPE="$(build_pe_pdata_fixer "$ROOT" "$WORK")"; then
+        die "编译 PE .pdata 后处理工具失败（需要 host gcc/cc）"
+    fi
+    "$FIXPE" "$(to_win "$EXE")" || die "PE .pdata 后处理失败：$EXE"
 fi
 
 # ---------- ⑤ 自检：导入表里不能还有运行时要找的 DLL ----------

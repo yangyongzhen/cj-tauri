@@ -35,6 +35,9 @@ cj-tauri create <名> --template app    # app=零 Node 内联页；也可 vue / 
 - **`cj-tauri.toml`** —— 工程清单（id / 前端入口 / 目标端），**单一真相**；
 - `src/` —— 业务仓颉代码（`build()` 装配就在 `src/main.cj`）；
 - `assets/` —— `assets/ui/` 前端页面与 `assets/capabilities/` 能力清单。
+- 清单可选字段（2026-12-18 起，issue #14）：`[app] icon = "assets/branding"`（目录放
+  `background.png` / `foreground.png` / `startIcon.png`，`sync ohos` 铺进两处 media、`check` 校验）；
+  `[ohos] permissions = [...]`（显式才生成 module.json5 requestPermissions，`[]` 省略字段、不写沿用默认）。
 
 各端骨架（`targets/desktop`、`targets/ohos`）**不入库、不手写**：`cj-tauri sync [desktop|ohos]`
 从清单派生，业务代码以 path 依赖进入骨架。改了清单/模板后重跑 `sync` 即可。

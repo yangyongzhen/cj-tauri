@@ -29,15 +29,35 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/lib/single-manifest.sh"
 
 die() { echo "[winbuild] $*" >&2; exit 1; }
 
-EXAMPLE="${1:-examples/ai-chat}"
-[ -d "$EXAMPLE/src" ] || die "示例不存在或没有 src/: $EXAMPLE"
-NAME="$(basename "$EXAMPLE")"
+# 用法：
+#   bash scripts/winbuild.sh [示例目录] [输出目录]          # 老形态（自带 packed_assets 存根）
+#   bash scripts/winbuild.sh --manifest <工程根> [输出目录] # 新形态（cj-tauri.toml + 业务 static 包）
+MANIFEST_MODE=0
+OUT_ARG=""
+if [ "${1:-}" = "--manifest" ]; then
+    MANIFEST_MODE=1
+    [ -n "${2:-}" ] || die "用法: bash scripts/winbuild.sh --manifest <新形态工程根> [输出目录]"
+    EXAMPLE="$2"
+    OUT_ARG="${3:-}"
+else
+    EXAMPLE="${1:-examples/ai-chat}"
+    OUT_ARG="${2:-}"
+fi
+[ -d "$EXAMPLE" ] || die "示例不存在: $EXAMPLE"
 # 绝对路径：桥编译那段会 cd 进 work/bridge 再用 -I 引这些目录，相对路径从新 cwd 解析就指错
 # （实测：-I"$WORK/bridge" 相对化后 gcc 报 EventToken.h / webview2_loader_embed.h 找不到）
-OUT_ROOT="$ROOT/$EXAMPLE/dist-single"
+EXAMPLE="$(cd "$EXAMPLE" && pwd)"
+NAME="$(basename "$EXAMPLE")"
+OUT_ROOT="${OUT_ARG:-$EXAMPLE/dist-single}"
+if [ "$MANIFEST_MODE" = 1 ]; then
+    [ -f "$EXAMPLE/cj-tauri.toml" ] || die "--manifest 需要工程根有 cj-tauri.toml: $EXAMPLE"
+    [ -f "$EXAMPLE/cjpm.toml" ] || die "--manifest 工程缺业务包 cjpm.toml: $EXAMPLE"
+fi
+[ -d "$EXAMPLE/src" ] || die "示例不存在或没有 src/: $EXAMPLE"
 # CJ_WINBUILD_CONSOLE=1 → 打 console 子系统的**诊断版**（产物名带 -console 后缀）：
 # GUI 子系统双击时 stderr 句柄无效，桥的每一行 [cj-bridge] 日志都会丢，「点了没反应」无从下手；
 # console 版双击会弹一扇黑窗、日志与仓颉运行时异常全部可见，用于定位「启动即死」。
@@ -87,6 +107,12 @@ WORK="$OUT_ROOT/work"
 rm -rf "$WORK"
 rm -f "$EXE"
 mkdir -p "$WORK/bridge" "$WORK/app" "$OUT_ROOT"
+BUILD_PKG=""
+BIZ_PKG=""
+LINK_WIN=""
+EXTRA_DEP_LINE=""
+MANIFEST_LINK_ARG=""
+RAW_USER_LINK="${CJ_SINGLE_LINK_OPTION:-}"
 
 # ---------- ① 静态桥：交叉编 libcjtbridge.a，并把 WebView2Loader.dll 的字节编进去 ----------
 LOADER_BYTES="$(stat -c%s "$LOADER_DLL")"
@@ -186,7 +212,54 @@ EOF
 BRIDGE_LIB="$WORK/bridge/libcjtbridge.a"
 [ -f "$BRIDGE_LIB" ] || die "静态桥编译失败"
 
-# ---------- ② 构建副本：拷示例 + 生成内嵌资源 ----------
+# ---------- ② 构建副本：--manifest 新形态生成 launcher / 老示例拷源 + 生成内嵌资源 ----------
+if [ "$MANIFEST_MODE" = 1 ]; then
+    # 新形态（issue #12）：只生成一个薄 launcher 包（src/main.cj + packed_assets.cj），
+    # 业务包按 path 依赖原工程（保留其全部外部依赖，不复制源码、不改包名）。
+    APP_PKG="$(manifest_value "$EXAMPLE" app package)"
+    if [ -z "$APP_PKG" ]; then
+        APP_PKG="$(awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ {print $2; exit}' "$EXAMPLE/cjpm.toml")"
+    fi
+    [ -n "$APP_PKG" ] || die "--manifest 读不到清单 [app] package 与 $EXAMPLE/cjpm.toml package.name"
+    APP_NAME="$(manifest_value "$EXAMPLE" app name)"
+    [ -n "$APP_NAME" ] || APP_NAME="$NAME"
+    ASSETS_ROOT="$(manifest_value "$EXAMPLE" assets root)"
+    [ -n "$ASSETS_ROOT" ] || ASSETS_ROOT="assets"
+    PAGE_REL="$(manifest_value "$EXAMPLE" assets page)"
+    [ -n "$PAGE_REL" ] || PAGE_REL="ui/index.html"
+    CAPS_REL="$(manifest_value "$EXAMPLE" capabilities dir)"
+    [ -n "$CAPS_REL" ] || CAPS_REL="assets/capabilities"
+    UI_FILE="$(manifest_abs "$EXAMPLE" "$ASSETS_ROOT/$PAGE_REL")"
+    CAP_SRC="$(manifest_abs "$EXAMPLE" "$CAPS_REL")"
+    [ -f "$UI_FILE" ] || die "--manifest 找不到清单页面：$UI_FILE（[assets] root=$ASSETS_ROOT page=$PAGE_REL）"
+    [ -d "$CAP_SRC" ] || die "--manifest 找不到能力清单目录：$CAP_SRC（[capabilities] dir）"
+    WIN_TITLE="$(manifest_value "$EXAMPLE" windows title)"
+    [ -n "$WIN_TITLE" ] || WIN_TITLE="$APP_NAME"
+    WIN_W="$(manifest_value "$EXAMPLE" windows width)"
+    case "$WIN_W" in ''|*[!0-9]*) WIN_W=1100 ;; esac
+    WIN_H="$(manifest_value "$EXAMPLE" windows height)"
+    case "$WIN_H" in ''|*[!0-9]*) WIN_H=720 ;; esac
+    LINK_WIN="$(manifest_value "$EXAMPLE" links desktop-windows)"
+    case "$LINK_WIN" in *'"'*|*$'\n'*|*$'\r'*) die "清单 [links] desktop-windows 不能含双引号或换行" ;; esac
+    if [ -n "$LINK_WIN" ]; then
+        RAW_USER_LINK="$LINK_WIN $RAW_USER_LINK"
+    fi
+    b64_manifest() { base64 -w0 "$1"; }
+    UI_B64="$(b64_manifest "$UI_FILE")"
+    CAPS_B64=""
+    CAPS_N=0
+    for f in "$CAP_SRC"/*.json; do
+        [ -f "$f" ] || continue
+        piece="$(b64_manifest "$f")"
+        if [ -z "$CAPS_B64" ]; then CAPS_B64="$piece"; else CAPS_B64="$CAPS_B64,$piece"; fi
+        CAPS_N=$((CAPS_N + 1))
+    done
+    [ "$CAPS_N" -ge 1 ] || die "--manifest 能力清单目录下没有 json：$CAP_SRC"
+    BIZ_PKG="$APP_PKG"
+    BUILD_PKG="${APP_PKG}_app"
+    echo "[winbuild] --manifest 新形态：业务包 $BIZ_PKG（path 依赖 $EXAMPLE），页面 $(stat -c%s "$UI_FILE") 字节，能力清单 $CAPS_N 份"
+    emit_single_manifest_sources "$WORK/app/src" "$BUILD_PKG" "$BIZ_PKG" "$WIN_TITLE" "$WIN_W" "$WIN_H" "$UI_B64" "$CAPS_B64" 1
+else
 # 布局两套都收（与 pack-win-single.sh 同一口径）：老示例是工程根的 `ui/` + `capabilities/`；
 # 新形态（`cj-tauri.toml` 清单 + 业务 static 包）放在 `assets/ui` + `assets/capabilities`，
 # 也允许混搭（cookie-export 就是页面在 `assets/ui`、清单留在根）。构建副本按来源原样摆放，
@@ -221,6 +294,7 @@ fi
 
 PKG_NAME="$(awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ {print $2; exit}' "$EXAMPLE/cjpm.toml")"
 [ -n "$PKG_NAME" ] || die "读不到 $EXAMPLE/cjpm.toml 的 package.name"
+BUILD_PKG="$PKG_NAME"
 
 ASSET_STUB="$EXAMPLE/src/packed_assets.cj"
 [ -f "$ASSET_STUB" ] || die "示例还没接内嵌资源：缺 $ASSET_STUB"
@@ -331,6 +405,20 @@ if ! grep -rqlE "^main\(\)" "$WORK/app/src"; then
         printf '}\n'
     } > "$WORK/app/src/packed_main.cj"
 fi
+fi
+
+# ---------- ②c 用户链接选项：GCC-LTO 静态库自动转纯机器码（issue #17） ----------
+# 指向 GCC-LTO 归档（含 __gnu_lto_slim 中间码）的 .a 项先经 gcc -r --whole-archive 编成
+# 机器码 .o 再交给 ld.lld；普通 .a 原样保留。来源：--manifest 的 [links] desktop-windows、
+# 或旧形态环境变量 CJ_SINGLE_LINK_OPTION（供没有清单的老工程/实测仓库复用）。
+if [ -n "$RAW_USER_LINK" ]; then
+    if ! RAW_USER_LINK_REWRITTEN="$(lto_rewrite_link_options "$EXAMPLE" "$WORK/lto" "x86_64-w64-mingw32-gcc" "$RAW_USER_LINK")"; then
+        die "用户链接选项里的 GCC-LTO 静态库转换失败（检查 [links] desktop-windows / CJ_SINGLE_LINK_OPTION）"
+    fi
+    if [ -n "$RAW_USER_LINK_REWRITTEN" ]; then
+        MANIFEST_LINK_ARG=" $RAW_USER_LINK_REWRITTEN"
+    fi
+fi
 
 # ---------- ②b 框架副本：按 stdx 版本决定是否打补丁 ----------
 # 补丁针对 1.0.5.1（本机曾有唯一的 windows stdx）：ws 插件 import stdx.crypto.kit（DefaultCryptoKit
@@ -342,8 +430,10 @@ WORK_FRAMEWORK="$WORK/framework"
 mkdir -p "$WORK_FRAMEWORK"
 cp "$ROOT/cjpm.toml" "$WORK_FRAMEWORK/"
 cp -r "$ROOT/src" "$WORK_FRAMEWORK/"
+PATCHED_STDX=0
 case "$WINDOWS_STDX" in
     *1.0.5.1*)
+        PATCHED_STDX=1
         WS_PLUGIN="$WORK_FRAMEWORK/src/plugins/ws/plugin_ws.cj"
         sed -i '/^import stdx.crypto.kit.\*/d; /kitMarker/d' "$WS_PLUGIN"
         # 校验只看代码行：文件头的注释原文里也引用了 stdx.crypto.kit 字样（stdx 的报错文案），不算数
@@ -370,21 +460,33 @@ fi
 # link-option 的系统库清单与 pack-win-single.sh 同款；-lws2_32 是 cjh winbuild 补的（winsock，
 # stdx 的网络栈要）。crypt32：stdx.net.tls 读 Windows 证书库，碰 https 的示例必须链。
 BRIDGE_LIB_ARG="$(rc_path "$BRIDGE_LIB")"
-FRAMEWORK_ARG="$(rc_path "$WORK_FRAMEWORK")"
+# 新形态工程的业务包 cjpm.toml 本来就把 cjTauri 指向框架根；1.2+ 无需打 stdx 补丁时
+# 直接指同一份 $ROOT，避免 launcher 指 work/framework、业务包指 $ROOT 造成双副本模块冲突。
+if [ "$MANIFEST_MODE" = 1 ] && [ "$PATCHED_STDX" = 0 ]; then
+    FRAMEWORK_ARG="$(rc_path "$ROOT")"
+else
+    FRAMEWORK_ARG="$(rc_path "$WORK_FRAMEWORK")"
+fi
 STDX_ARG="$(rc_path "$WINDOWS_STDX")"
+if [ "$MANIFEST_MODE" = 1 ]; then
+    # 保留新形态业务包的依赖行：launcher 只依赖 cjTauri 与业务包两棵模块
+    PROJECT_DEP="$(rc_path "$EXAMPLE")"
+    EXTRA_DEP_LINE="  $BIZ_PKG = { path = \"$PROJECT_DEP\" }"
+fi
 cat > "$WORK/app/cjpm.toml" <<TOML
 [package]
   cjc-version = "1.0.5"
-  name = "$PKG_NAME"
+  name = "$BUILD_PKG"
   version = "0.1.0"
   output-type = "executable"
   compile-option = "--static --static-std --static-libs"
 
 [dependencies]
   cjTauri = { path = "$FRAMEWORK_ARG" }
+$EXTRA_DEP_LINE
 
 [target.x86_64-w64-mingw32]
-  link-option = "$BRIDGE_LIB_ARG$ASSET_LINK_ARG -L/usr/x86_64-w64-mingw32/lib -lole32 -loleaut32 -luuid -luser32 -lgdi32 -ladvapi32 -lcomdlg32 -lcrypt32 -lws2_32 $SUBSYS_ARG"
+  link-option = "$BRIDGE_LIB_ARG$ASSET_LINK_ARG -L/usr/x86_64-w64-mingw32/lib -lole32 -loleaut32 -luuid -luser32 -lgdi32 -ladvapi32 -lcomdlg32 -lcrypt32 -lws2_32 $SUBSYS_ARG$MANIFEST_LINK_ARG"
 
 [target.x86_64-w64-mingw32.bin-dependencies]
     path-option = ["$STDX_ARG"]
@@ -410,6 +512,15 @@ if x86_64-w64-mingw32-strip "$EXE" 2>/dev/null; then
     echo "[winbuild] strip: $SIZE_RAW → $(stat -c%s "$EXE") 字节"
 else
     echo "[winbuild] 警告: strip 失败，保留未裁剪的 exe（$SIZE_RAW 字节）" >&2
+fi
+
+# LTO 合并对象（尤其带资源对象）链接后：清理/排序 .pdata、复核 PE 异常/资源目录
+if [ -f "$WORK/lto/converted" ]; then
+    echo "[winbuild] LTO 合并产物：执行 PE .pdata / 资源目录后处理"
+    if ! FIXPE="$(build_pe_pdata_fixer "$ROOT" "$WORK")"; then
+        die "编译 PE .pdata 后处理工具失败（需要 host gcc/cc）"
+    fi
+    "$FIXPE" "$(rc_path "$EXE")" || die "PE .pdata 后处理失败：$EXE"
 fi
 
 # ---------- ⑤ 自检：导入表 + 子系统（判据与 pack-win-single.sh 同款） ----------

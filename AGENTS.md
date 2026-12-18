@@ -421,6 +421,12 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
   `gcc -O2 -r -nostdlib -Wl,--whole-archive libddsc.a -Wl,--no-whole-archive ddscwrap.c`
   产出纯机器码 relocatable `.o`（`nm` 里符号全为 `T`，未定义符号只剩系统库），把它当链接输入给 ld.lld，
   单文件 exe 导入表只剩系统 DLL（issue #17，实测仓库 dds-inspector v0.2.0）。
+  **自动化落法与 `.pdata` 必配后处理（2026-12-18 修复）**：两个单文件打包器对
+  `[links] desktop-windows` / `CJ_SINGLE_LINK_OPTION` 中含 `__gnu_lto_slim` 的 `.a` 自动执行上述
+  `gcc -r --whole-archive` 转 `.o` 并替换链接项；链接后自动编译运行 `scripts/lib/fix_pe_pdata.c`
+  （host gcc 现场编）清理/排序 `.pdata` 并注册 PE 异常/资源目录——只做 `gcc -r` 不后处理时，
+  合并对象的 `.pdata` 零占位/乱序会让 Windows 异常展开报 `UnwindCode is invalid`（0x40000015，
+  dds-inspector 2026-11-30 实测），故两者必须成对；常规 `.a` 原样保留不动。
 - **静态库里的资源对象不会被链接器取出来：`.rsrc` 节消失、体积也不涨**（2026-10-21 实测，cjnote 单文件）：
   `pack_assets.o`（windres 产出的资源对象）没有任何符号被引用，`ar rcs` 进 `libcjtbridge.a` 之后
   链接器按需提取、根本不会碰它——产物照旧 `build success`、`objdump -h` 里连 `.rsrc` 一节都没有，

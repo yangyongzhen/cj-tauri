@@ -141,6 +141,10 @@ core vs ≈4,600 — see [Ionic与cj-tauri-桥接层对比.md](docs/Ionic与cj-t
 - **Batteries-included scaffolding** — `cj-tauri create/dev/build/run/info/doctor`; capability
   manifests, the Windows GUI subsystem and cross-platform link flags are handled for you, and
   `doctor` prints what is missing line by line — the first thing to run on a new machine.
+- **Manifest fields + single-file packer** — `[app] icon` (background/foreground/startIcon) and
+  `[ohos] permissions` derive the HarmonyOS skeleton; `pack-win-single.sh` / `winbuild.sh
+  --manifest <project>` build `cj-tauri.toml` projects into one exe without copying business
+  source, and auto-convert GCC-LTO `.a` archives (gcc -r + PE `.pdata` post-fix) for static links.
 
 ## Security model: claims you can check
 

@@ -12,6 +12,20 @@
 ## [Unreleased]
 
 ### Added
+- **清单支持 `[app] icon` 与 `[ohos] permissions`（issue #14）**：`icon` 目录三件套
+  （background.png / foreground.png / startIcon.png）在 `sync ohos` 时按字节铺进 AppScope 与 entry 的
+  media，`check` 校验存在性与字节一致；`[ohos] permissions` 显式声明时派生 `module.json5` 的
+  `requestPermissions`（`[]` = 省略字段不声明，未写键沿用模板默认）；配清单解析/校验单测与
+  `icon`/`permissions` 真实 sync/check 集成验证。
+- **单文件打包 `--manifest <新形态工程根>` 模式（issue #12）**：`pack-win-single.sh` 与 `winbuild.sh`
+  读取 `cj-tauri.toml`（package / page / capabilities / 主窗口 / `[links] desktop-windows`），只生成
+  依赖 cjTauri 与业务包 path 的薄 launcher（包名 `<package>_app`），页面与能力清单内嵌，不复制源码、
+  不改包名、不要求 `packed_assets.cj` 存根；真实 hanzi-game 新形态工程交叉打包 GUI 单文件 13M 通过。
+- **单文件打包支持 GCC-LTO 静态库（issue #17）**：`[links] desktop-windows`（及旧形态环境变量
+  `CJ_SINGLE_LINK_OPTION`）里含 `__gnu_lto_slim` 的 `.a` 自动经 `gcc -O2 -r -nostdlib --whole-archive`
+  转纯机器码 `.o` 替换后交 ld.lld；链接后自动编译运行 `scripts/lib/fix_pe_pdata.c` 清理/排序 `.pdata`
+  并注册 PE 异常/资源目录（`gcc -r` 单独使用会留下零占位/乱序，Windows 异常展开报 0x40000015）。
+  用真实 `libddsc.a` 实打 17M GUI 单文件 exe：转换对象 T=1744、清理全零 pdata 10 条、目录注册与系统 DLL 导入核对通过。
 - **`examples/dicing-simulator`：双轴划片机 3D 模拟**。用 three.js（r160 UMD，经 `addInitScript()`
   注入）建一台参数化双主轴划片机的 3D 模型——六轴（X 工作台进给 / Y1·Y2 双切割头定位 /
   Z1·Z2 切深 / T 工件旋转分度台）可点动，**实时 AABB 干涉高亮**（运动部件碰撞即变红），

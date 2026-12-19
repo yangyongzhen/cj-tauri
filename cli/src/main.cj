@@ -16,7 +16,7 @@ func usage(): Unit {
     println("  cj-tauri build             构建 C 桥 + cjpm build（鸿蒙工程 = 编 hap）")
     println("  cj-tauri run               运行已构建产物（鸿蒙工程 = 装到设备并拉起）")
     println("  cj-tauri info [--json]     环境自检（排障用）；--json 只输出插件清单（机器可读）")
-    println("  cj-tauri doctor            环境自检逐行给结论（每条自带「缺了就怎么办」）")
+    println("  cj-tauri doctor [--fix]    环境自检逐行给结论；--fix 汇总可复制的修复命令与已定位的 SDK/stdx")
     println("  cj-tauri check             校验 cj-tauri.toml（id/窗口/资产存在）+ targets 骨架漂移")
     println("  cj-tauri sync [desktop|ohos]  按清单派生 targets 骨架（缺省两端都派生）")
     println("  cj-tauri sign [--path <ohos工程目录>] [--json]")
@@ -29,7 +29,7 @@ func usage(): Unit {
     println("环境变量:")
     println("  CJ_TAURI_ROOT   框架仓库根目录（不在仓库内运行时必须设置）")
     println("  CANGJIE_HOME    仓颉 SDK 根目录（默认从 PATH 中的 cjc 反推）")
-    println("  CANGJIE_STDX    stdx 动态库目录（默认从框架/项目 cjpm.toml 读取）")
+    println("  CANGJIE_STDX    stdx 的 static/stdx 或 dynamic/stdx 目录（默认从框架/项目 cjpm.toml 读取）")
     println("  CJ_TAURI_MANIFEST")
     println("                  仅由 cj-tauri info 设置（json / text）：应用装配完就打印清单并退出，")
     println("                  不创建窗口——无显示环境也能取到真实的插件装配结果")
@@ -130,7 +130,20 @@ main(args: Array<String>): Int64 {
         return cmdInfo(asJson)
     }
     if (sub == "doctor") {
-        return cmdDoctor()
+        var fixMode = false
+        var di = 1
+        while (di < args.size) {
+            let a = args[di]
+            if (a == "--fix") {
+                fixMode = true
+            } else {
+                eprintln("未知参数：${a}")
+                eprintln("用法: cj-tauri doctor [--fix]")
+                return 1
+            }
+            di++
+        }
+        return cmdDoctor(fixMode)
     }
     if (sub == "check") {
         return cmdCheck()

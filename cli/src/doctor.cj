@@ -10,14 +10,18 @@
  *     cjc / cjpm 本身是仓颉程序，二进制在 PATH 里但没设 LD_LIBRARY_PATH 时
  *     照样加载不了运行时——stdout 空、exit=127，而路径查得到。
  *   - Linux 上仓颉运行时 .so **不查 PATH**，只设 PATH 的表现是「找不到 libcangjie-runtime.so」。
- *   - `CANGJIE_STDX` 必须指 stdx 的**动态库目录**（<stdx>/<三元组>/dynamic/stdx），
- *     指到包根也能过 create，要到新工程里 cjpm build 才报 dependency info is missing。
+ *   - **Cangjie SDK 必须 1.2.1 及以上**：1.2.0 打包的 exe 到其他系统会崩溃（2.4.7 换 1.2.1 重打）。
+ *   - stdx 需与 SDK 同代配套（已验证 1.2.1 ↔ 1.2.1.1），`CANGJIE_STDX` 必须指
+ *     `<stdx>/<三元组>/static/stdx` 或 `dynamic/stdx`（按链接形态：常规静态产物 static/stdx，
+ *     `--dynamic-std` / 需要动态库时 dynamic/stdx）；指到包根也能过 create，要到新工程里
+ *     cjpm build 才报 dependency info is missing。
  */
 package cli
 
 import std.fs.*
 import std.process.*
 import std.time.*
+import std.collection.*
 
 /** 一条检查的结论：ok / warn / fail（只有 fail 影响退出码） */
 enum CheckLevel {
@@ -31,6 +35,19 @@ class DoctorReport {
     var okCount = 0
     var warnCount = 0
     var failCount = 0
+    let fixes = ArrayList<String>()
+
+    func addFix(cmd: String): Unit {
+        if (cmd.size == 0) {
+            return
+        }
+        for (x in this.fixes) {
+            if (x == cmd) {
+                return
+            }
+        }
+        this.fixes.add(cmd)
+    }
 
     func record(level: CheckLevel): Unit {
         match (level) {
@@ -83,9 +100,12 @@ func doctorProbe(exe: String, argv: Array<String>): (Int64, String) {
  * 必需项：cjc、cjpm、stdx、框架根、C 桥；其余是 warn（如项目不在、产物未构建、
  * Windows 的 WebView2 提示）——那些是「还没到那一步」，不是环境坏。
  */
-func cmdDoctor(): Int64 {
+func cmdDoctor(fixMode: Bool): Int64 {
     let rep = DoctorReport()
     println("cj-tauri doctor — 环境自检（CLI ${cliVersion()}）")
+    if (fixMode) {
+        println("（--fix：只定位本机可用项并汇总可复制的修复命令，不擅自修改 shell / 系统包）")
+    }
     println("")
 
     // ---- 基本环境 ----
@@ -99,13 +119,22 @@ func cmdDoctor(): Int64 {
             doctorLine(rep, CheckLevel.Ok, "CANGJIE_HOME", h, "")
         case None =>
             doctorLine(rep, CheckLevel.Fail, "CANGJIE_HOME", "未找到",
-                "设置 CANGJIE_HOME，或把 SDK 的 bin 加进 PATH（doctor 从 cjc 反推）；" +
-                "下载：https://cangjie-lang.cn/download（匿名可下，不用登录），本项目要求 SDK 1.2.0 + stdx 1.2.0.1，两者必须配套")
+                "设置 CANGJIE_HOME，或把 SDK 的 bin 加进 PATH（doctor 从 cjc 反推）；要求 Cangjie SDK " +
+                "${minSdkVersionText()} 及以上 + stdx ${minStdxVersionText()}（配套）；下载：${sdkDownloadHint()}")
     }
 
     let (cjcCode, cjcVer) = doctorProbe("cjc", ["-v"])
+    let cjcParts = firstVersionParts(cjcVer)
     if (cjcCode == 0) {
-        doctorLine(rep, CheckLevel.Ok, "cjc", cjcVer, "")
+        if (sdkVersionSupported(cjcVer)) {
+            doctorLine(rep, CheckLevel.Ok, "cjc", cjcVer, "")
+        } else {
+            let shown = if (cjcParts.size > 0) { versionText(cjcParts) } else { "无法解析版本" }
+            let hint = "本项目要求 Cangjie SDK ${minSdkVersionText()} 及以上；1.2.0 打包的 exe 到其他系统会崩溃。" +
+                "请升级 SDK 并把新版本 bin 加进 PATH；下载：${sdkDownloadHint()}"
+            rep.addFix("升级 Cangjie SDK 到 ${minSdkVersionText()} 及以上（当前 ${shown}）；下载：${sdkDownloadHint()}")
+            doctorLine(rep, CheckLevel.Fail, "cjc", "${cjcVer} [版本 ${shown} 低于 ${minSdkVersionText()}]", hint)
+        }
     } else {
         // 退出码 127 = 二进制在 PATH 里但运行时加载不了（Linux 上就是 LD_LIBRARY_PATH 没设）
         let why = if (cjcCode == 127) {
@@ -114,7 +143,8 @@ func cmdDoctor(): Int64 {
             "不可用（exit=${cjcCode}）"
         }
         doctorLine(rep, CheckLevel.Fail, "cjc", why,
-            "把 SDK 的 bin 加进 PATH；Linux 另需把 runtime/lib/<平台> 加进 LD_LIBRARY_PATH")
+            "把 SDK 的 bin 加进 PATH；Linux 另需把 runtime/lib/<平台> 加进 LD_LIBRARY_PATH；" +
+            "要求 Cangjie SDK ${minSdkVersionText()} 及以上（下载：${sdkDownloadHint()}）")
     }
 
     let (cjpmCode, cjpmVer) = doctorProbe("cjpm", ["-v"])
@@ -169,13 +199,46 @@ func cmdDoctor(): Int64 {
     }
     match (stdx) {
         case Some(s) =>
-            // 指到包根时 stdx 目录本身也存在，但 build 会报 dependency info is missing：
-            // 这里按「里面有没有 .so / 目录是否叫 stdx」粗判一次，把坑提前暴露
-            doctorLine(rep, CheckLevel.Ok, "stdx", s, "")
+            // 指到包根 / 错层 / 错平台时目录本身也存在，但 cjpm build 会报 dependency info is missing；
+            // 这里按「形态 + 版本/配套 + 真的存在 libstdx.encoding.json.*」判一次，把坑提前暴露
+            let problem = stdxPathProblem(s, cjcParts)
+            if (problem.size == 0) {
+                let v = firstVersionParts(s)
+                if (v.size > 0) {
+                    doctorLine(rep, CheckLevel.Ok, "stdx", "${s} [stdx ${versionText(v)}]", "")
+                } else {
+                    var hint = "路径未带版本号，无法确认 ≥ stdx ${minStdxVersionText()} 且与 SDK ${minSdkVersionText()}+ 同代配套；请核对包版本"
+                    let cand = findSupportedStdx(cjcParts)
+                    match (cand) {
+                        case Some(c) =>
+                            hint += "；已定位带版本号且配套的候选：${stdxExportHint(c)}"
+                            rep.addFix(stdxExportHint(c))
+                        case None => ()
+                    }
+                    doctorLine(rep, CheckLevel.Warn, "stdx", "${s} [路径无版本号]", hint)
+                }
+            } else {
+                var hint = "stdx 需 ${minStdxVersionText()} 且与 SDK ${minSdkVersionText()}+ 同代配套；下载：${stdxDownloadHint()}"
+                let cand = findSupportedStdx(cjcParts)
+                match (cand) {
+                    case Some(c) =>
+                        hint += "；已定位可用 stdx：${stdxExportHint(c)}"
+                        rep.addFix(stdxExportHint(c))
+                    case None => ()
+                }
+                doctorLine(rep, CheckLevel.Fail, "stdx", "${s} [${problem}]", hint)
+            }
         case None =>
-            doctorLine(rep, CheckLevel.Fail, "stdx", "未找到",
-                "设置 CANGJIE_STDX 指向 <stdx>/<三元组>/dynamic/stdx（动态库目录，不是包根）；" +
-                "下载：https://cangjie-lang.cn/download 同页的 stdx 包，版本须与 SDK 配套（1.2.0 配 1.2.0.1）")
+            var hint = "设置 CANGJIE_STDX 指向 <stdx>/<三元组>/static/stdx 或 dynamic/stdx（不是包根）；" +
+                "要求 stdx ${minStdxVersionText()} 且与 SDK ${minSdkVersionText()}+ 配套；下载：${stdxDownloadHint()}"
+            let cand = findSupportedStdx(cjcParts)
+            match (cand) {
+                case Some(c) =>
+                    hint += "；已定位可用 stdx：${stdxExportHint(c)}"
+                    rep.addFix(stdxExportHint(c))
+                case None => ()
+            }
+            doctorLine(rep, CheckLevel.Fail, "stdx", "未找到", hint)
     }
 
     if (fwRoot.size > 0) {
@@ -191,8 +254,13 @@ func cmdDoctor(): Int64 {
                 doctorLine(rep, CheckLevel.Ok, "C 桥", "${lib} [已构建]", "")
             }
         } else {
+            var buildCmd = "bash native/build_linux.sh"
+            if (hostIsWindows()) {
+                buildCmd = "native\\build_win.bat"
+            }
+            rep.addFix(buildCmd)
             doctorLine(rep, CheckLevel.Fail, "C 桥", "${lib} 不存在",
-                "`cj-tauri build` / `dev` 会自动构建；手敲则跑 native/build_linux.sh 或 build_win.bat")
+                "`cj-tauri build` / `dev` 会自动构建；手敲则跑 ${buildCmd}")
         }
     }
 
@@ -218,12 +286,24 @@ func cmdDoctor(): Int64 {
                 "cd 到项目根（有 cjpm.toml 的那层）再跑 build / dev")
     }
 
-    // ---- 图形栈（Linux 必需；Windows 由 WebView2 承担） ----
+    // ---- 图形/编译工具链（Linux WebKitGTK + gcc；Windows mingw gcc + WebView2 Runtime） ----
     if (hostIsWindows()) {
-        doctorLine(rep, CheckLevel.Ok, "WebView2", "由系统提供（Win11 自带 Runtime）",
-            "构建桥时 WebView2 SDK 版本不得高于本机 Runtime 版本")
+        doctorCheckWindowsGraphics(rep)
     } else {
         doctorCheckLinuxGraphics(rep)
+    }
+
+    // ---- --fix 汇总（只给可复制的安全修复命令；不擅自改 shell / 安装系统包） ----
+    if (fixMode) {
+        println("")
+        if (rep.fixes.size == 0) {
+            println("--fix：没有可自动汇总的本地修复命令；若有 FAIL，按上方 → 提示处理。")
+        } else {
+            println("--fix：可复制执行的修复命令（doctor 不会改父 shell / 系统包；执行后重开终端再跑 doctor）：")
+            for (cmd in rep.fixes) {
+                println("  ${cmd}")
+            }
+        }
     }
 
     // ---- 汇总 ----
@@ -242,32 +322,56 @@ func cmdDoctor(): Int64 {
  * 会在链接期（找不到 -lwebkit2gtk-4.1）或运行期（找不到 .so）炸，提前在这里暴露。
  */
 func doctorCheckLinuxGraphics(rep: DoctorReport): Unit {
+    let failBefore = rep.failCount
     let (pkgCode, _) = doctorProbe("pkg-config", ["--version"])
     if (pkgCode != 0) {
         doctorLine(rep, CheckLevel.Fail, "pkg-config", "不可用",
-            "sudo apt install pkg-config gcc libwebkit2gtk-4.1-dev libgtk-3-dev")
-        return
-    }
-    let (wCode, wVer) = doctorProbe("pkg-config", ["--modversion", "webkit2gtk-4.1"])
-    if (wCode == 0 && wVer.size > 0) {
-        doctorLine(rep, CheckLevel.Ok, "webkit2gtk-4.1", wVer, "")
+            "sudo apt-get install -y pkg-config gcc libwebkit2gtk-4.1-dev libgtk-3-dev")
     } else {
-        doctorLine(rep, CheckLevel.Fail, "webkit2gtk-4.1", "未找到",
-            "sudo apt install libwebkit2gtk-4.1-dev（C 桥链接它）")
+        let (wCode, wVer) = doctorProbe("pkg-config", ["--modversion", "webkit2gtk-4.1"])
+        if (wCode == 0 && wVer.size > 0) {
+            doctorLine(rep, CheckLevel.Ok, "webkit2gtk-4.1", wVer, "")
+        } else {
+            doctorLine(rep, CheckLevel.Fail, "webkit2gtk-4.1", "未找到",
+                "sudo apt-get install -y libwebkit2gtk-4.1-dev（C 桥链接它）")
+        }
+        let (gCode, gVer) = doctorProbe("pkg-config", ["--modversion", "gtk+-3.0"])
+        if (gCode == 0 && gVer.size > 0) {
+            doctorLine(rep, CheckLevel.Ok, "gtk+-3.0", gVer, "")
+        } else {
+            doctorLine(rep, CheckLevel.Fail, "gtk+-3.0", "未找到",
+                "sudo apt-get install -y libgtk-3-dev（C 桥链接它）")
+        }
+        let (cCode, cVer) = doctorProbe("gcc", ["--version"])
+        if (cCode == 0) {
+            doctorLine(rep, CheckLevel.Ok, "gcc", cVer, "")
+        } else {
+            doctorLine(rep, CheckLevel.Fail, "gcc", "不可用",
+                "sudo apt-get install -y gcc（构建 C 桥）")
+        }
     }
-    let (gCode, gVer) = doctorProbe("pkg-config", ["--modversion", "gtk+-3.0"])
-    if (gCode == 0 && gVer.size > 0) {
-        doctorLine(rep, CheckLevel.Ok, "gtk+-3.0", gVer, "")
-    } else {
-        doctorLine(rep, CheckLevel.Fail, "gtk+-3.0", "未找到",
-            "sudo apt install libgtk-3-dev（C 桥链接它）")
+    if (rep.failCount > failBefore) {
+        rep.addFix(linuxDepsInstallHint())
     }
-    let (cCode, cVer) = doctorProbe("gcc", ["--version"])
-    if (cCode == 0) {
-        doctorLine(rep, CheckLevel.Ok, "gcc", cVer, "")
+}
+
+/** Windows：构建 C 桥要 mingw-w64 gcc；运行应用要 WebView2 Runtime（Win11 自带，老系统可单独装） */
+func doctorCheckWindowsGraphics(rep: DoctorReport): Unit {
+    let (gccCode, gccVer) = doctorProbe("gcc", ["--version"])
+    if (gccCode == 0) {
+        doctorLine(rep, CheckLevel.Ok, "gcc", gccVer, "")
     } else {
-        doctorLine(rep, CheckLevel.Fail, "gcc", "不可用",
-            "sudo apt install gcc（构建 C 桥）")
+        rep.addFix("安装 mingw-w64 gcc（MSYS2 或 llvm-mingw）并把 bin 加进 PATH")
+        doctorLine(rep, CheckLevel.Fail, "gcc", "不可用（exit=${gccCode}）",
+            "Windows 构建 C 桥需要 mingw-w64 gcc（MSYS2 或 llvm-mingw）；把 bin 加进 PATH 后重跑 doctor")
+    }
+    let keyPath = "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    let (regCode, _) = doctorProbe("reg", ["query", keyPath, "/v", "pv"])
+    if (regCode == 0) {
+        doctorLine(rep, CheckLevel.Ok, "WebView2", "已检测到 WebView2 Runtime", "")
+    } else {
+        doctorLine(rep, CheckLevel.Warn, "WebView2", "未检测到 WebView2 Runtime（或 reg 查询不可用）",
+            "安装 WebView2 Evergreen Runtime：https://developer.microsoft.com/microsoft-edge/webview2/（Win11 通常自带）")
     }
 }
 

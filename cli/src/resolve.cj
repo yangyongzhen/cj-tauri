@@ -144,24 +144,34 @@ func resolveCjpm(): Option<String> {
     return None
 }
 
-/** 仓颉运行时库目录（含 libcangjie-runtime） */
+/**
+ * 仓颉运行时库目录（含 libcangjie-runtime）。
+ * SDK 可能同时带 Linux/Windows 甚至鸿蒙交叉运行时（linux_ohos_aarch64_cjnative）；
+ * 只按 "linux" 前缀取第一项会误选 ohos 并让 LD_LIBRARY_PATH 校验假告警——
+ * 优先宿主平台+架构目录，回落也只接受宿主平台且排除 ohos。
+ */
 func findRuntimeLibDir(home: String): Option<String> {
     let libRoot = joinPath(joinPath(home, "runtime"), "lib")
     if (!exists(libRoot)) {
         return None
     }
-    var prefix = "linux"
-    if (hostIsWindows()) {
-        prefix = "windows"
-    }
+    let hostPrefix = if (hostIsWindows()) { "windows_x86_64" } else { "linux_x86_64" }
+    let plat = if (hostIsWindows()) { "windows" } else { "linux" }
+    var fallback = ""
     for (info in listDir(libRoot)) {
         if (!info.isDirectory()) {
             continue
         }
         let nm = baseName(info.path.toString())
-        if (nm.startsWith(prefix)) {
+        if (nm.startsWith(hostPrefix)) {
             return Some(joinPath(libRoot, nm))
         }
+        if (fallback.size == 0 && nm.startsWith(plat) && !nm.contains("ohos")) {
+            fallback = joinPath(libRoot, nm)
+        }
+    }
+    if (fallback.size > 0) {
+        return Some(fallback)
     }
     return None
 }

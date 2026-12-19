@@ -34,7 +34,7 @@ systems; the CLI itself runs from a bundled prebuilt executable when one is pres
 - **30 runnable example projects** in the repository (plus 4 HarmonyOS PC projects under
   `examples/ohos*` and 3 scaffold templates). Each example ships an unattended self-check; the
   repository includes ten ready-made Windows single-file example `.exe`s.
-- **Current test suite**: 357 framework unit tests, 19 CLI tests, 263 native C bridge self-check
+- **Current test suite**: 357 framework unit tests, 23 CLI tests, 263 native C bridge self-check
   assertions, plus scenario/E2E checks. See `scripts/test.sh` and `scripts/check-static.sh`.
 
 ## Requirements
@@ -63,13 +63,13 @@ is unavailable, the launcher falls back to a cached one-time source build.
 | `CANGJIE_STDX_OHOS` | HarmonyOS build of stdx dynamic libraries (used by `build-hap.sh`). |
 | `CJ_TAURI_VERBOSE=1` | Print which prebuilt/cached CLI the npm wrapper selected. |
 
-Run the self-check first: `npx cj-tauri doctor`.
+Run the self-check first: `npx cj-tauri doctor --fix` (validates SDK 1.2.1+/paired stdx 1.2.1.1 and prints copy-paste fixes).
 
 ## Quick start
 
 ```bash
 npx cj-tauri --version          # works without the SDK (uses bundled prebuilt CLI)
-npx cj-tauri doctor             # checks SDK / stdx / cjpm / C bridge and prints next steps
+npx cj-tauri doctor --fix       # checks SDK 1.2.1+ / stdx 1.2.1.1 / cjpm / C bridge, prints fixes
 
 npx cj-tauri create myapp --template app     # inline HTML, zero Node; default template
 cd myapp
@@ -101,7 +101,7 @@ Install globally if you prefer a persistent command: `npm i -g cj-tauri`.
 | `run` | Run the built artifact; on HarmonyOS, `bash build-hap.sh --install`. |
 | `check` | Validate the manifest and assets, detect skeleton drift, run the three-way plugin/capability check. |
 | `info [--json]` | Environment + plugin inventory; `--json` prints the machine-readable manifest. |
-| `doctor` | Per-line environment diagnosis with concrete fixes for missing pieces. |
+| `doctor [--fix]` | Per-line environment diagnosis (SDK 1.2.1+ / paired stdx 1.2.1.1 / toolchains); `--fix` lists copy-paste fixes and locates a usable stdx candidate. |
 | `help` | Usage. |
 
 ## Unified project layout

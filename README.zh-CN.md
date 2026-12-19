@@ -18,7 +18,7 @@ Windows / Linux / 鸿蒙 PC（2in1）三端实机跑通。
 </p>
 
 [![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20Linux%20%7C%20%E9%B8%BF%E8%92%99%20PC-blue)](#示例一览)
-[![Cangjie](https://img.shields.io/badge/%E4%BB%93%E9%A2%89-SDK%201.2.0%2B-ff69b4)](https://cangjie-lang.cn)
+[![Cangjie](https://img.shields.io/badge/%E4%BB%93%E9%A2%89-SDK%201.2.1%2B-ff69b4)](https://cangjie-lang.cn)
 [![License](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-green)](./LICENSE)
 
 [快速开始](#快速开始) · [为什么是 cj-tauri](#为什么是-cj-tauri) · [安全模型](#安全模型可被外部审视的证据) ·
@@ -65,14 +65,15 @@ Windows / Linux / 鸿蒙 PC（2in1）三端实机跑通。
 ### 方式二：npm 写你自己的应用（推荐）
 
 ```bash
-npx cj-tauri doctor               # 逐行告诉你「缺了什么、怎么补」，新机器第一件事
+npx cj-tauri doctor --fix         # 逐行告诉你「缺了什么」并汇总可复制修复命令，新机器第一件事
 npx cj-tauri create myapp         # 免安装，直接跑
 cd myapp && npx cj-tauri dev      # 接管 Vite dev server（Vue/React 模板），HMR 在窗口内生效
 ```
 
-前置：[仓颉 SDK](docs/使用文档.md#2-环境准备) 1.0.5+ 与 stdx（Windows 另需 mingw gcc 与 WebView2 Runtime，
+前置：[仓颉 SDK](docs/使用文档.md#2-环境准备) **1.2.1 及以上**与配套 stdx **1.2.1.1**
+（1.2.0 打包的 exe 到其他系统会崩溃；Windows 另需 mingw gcc 与 WebView2 Runtime，
 Win11 自带；Linux 需 `libwebkit2gtk-4.1-dev`）。找不到 SDK 时 CLI 会给出安装说明与 `CANGJIE_HOME` 示例，
-而不是一句 `command not found`。同目录还有 `cj-tauri build/run/info/doctor`。
+而不是一句 `command not found`。同目录还有 `cj-tauri build/run/info/doctor`，`doctor --fix` 汇总修复命令。
 
 鸿蒙 PC（2in1）与桌面共用同一份业务代码：`create --template ohos` 生成的仍是**统一工程**
 （`cj-tauri.toml` 清单 + 业务 static 包 + `assets/`），hap 骨架由 `sync` 派生到 `targets/ohos/`，
@@ -137,7 +138,7 @@ cli\cj-tauri.bat create myapp && cd myapp
 ## 安全模型：可被外部审视的证据
 
 安全设计不靠文字自证——下面的每条断言都对应 `src/tests/` 里的真实用例
-（`bash scripts/test.sh` 可复跑，当前 **349 条全绿**；详细设计见 `docs/安全模型.md`）：
+（`bash scripts/test.sh` 可复跑，当前 **357 条全绿**；详细设计见 `docs/安全模型.md`）：
 
 | 威胁 | 防线 | 断言（测试用例） |
 |---|---|---|
@@ -372,7 +373,7 @@ atomcode plugin install cj-tauri-skills@cj-tauri-skills
 - ✅ 宿主能力位：菜单 / **托盘** / **全局快捷键** / 文件拖入 / 通知——Windows（WebView2）与
   Linux（WebKitGTK）双实现、`system:host` 如实上报；「最小化到托盘」是宿主基元（`minimizeToTray`，
   没装托盘就如实降级为普通最小化）
-- ✅ 工程化：349 个单元测试 + 免 SDK 静态门禁（CI 跑的就是它）+ 示例无人值守自检
+- ✅ 工程化：357 个单元测试 + 23 个 CLI 测试 + 免 SDK 静态门禁（CI 跑的就是它）+ 示例无人值守自检
 - ✅ 鸿蒙 PC（ArkWeb，2in1 桌面窗）：页面 `system:version` 往返、多窗口 label 路由、`music` / `movie` 两个示例
   真机闭环，`cj-tauri create --template ohos` 直接生成可直接编 hap 的工程
 - 🔜 鸿蒙宿主其余能力位（菜单已真机取证；托盘 / 快捷键 / 拖放 / 通知仍如实报 0，对话框不占能力位走应用侧 overlay）、macOS WebView、更多官方插件

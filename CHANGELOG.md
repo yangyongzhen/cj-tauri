@@ -9,6 +9,35 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [Unreleased]
+
+### Added
+- **`cj-tauri doctor --fix` 与严格版本门禁**：校验 Cangjie SDK **≥1.2.1**（1.2.0 打包的 exe 在其他系统会崩）、
+  stdx 目录形态（必须 `<包>/<三元组>/static/stdx` 或 `dynamic/stdx`，不是包根）、路径版本 ≥1.2.1.1、
+  与 SDK 同代配套以及实际存在 `libstdx.encoding.json.*` 库；`--fix` 定位可用 stdx 候选并汇总可复制的
+  `export/setx`、Linux 依赖 `apt-get` 等修复命令（**不擅自改父 shell / 系统包**）；Windows 增加 mingw gcc
+  与 WebView2 Runtime 检查；Linux 图形栈提示改为可直接执行的命令。新增 4 项单测（CLI 共 23 项）。
+- **Release 一键闭环**：`.github/workflows/release.yml` 在 tag / 脚本变更 / 手动 dispatch 时构建 npm tgz、
+  提取 `prebuilt/linux-x64` 与 `prebuilt/win32-x64/cj-tauri.exe`、生成 `SHA256SUMS.txt` 与 CHANGELOG 同版本段
+  notes，自动创建/更新 GitHub Release；`scripts/atomgit-release.sh` 走 AtomGit `releases` → `upload_url` → PUT
+  镜像 Release 与附件，依赖可选 secret `ATOMGIT_TOKEN`（release 写权限），缺省时打 notice 明确跳过。
+- **Windows 实机冒烟工作流**：`.github/workflows/windows-smoke.yml` 在 `windows-latest` 用
+  `scripts/windows-smoke.ps1`（纯 ASCII）跑入库的 `examples/typing-poem/dist-single/typing-poem.exe`
+  单文件 GUI 冒烟（`CJ_TYPING_SELFCHECK=1`），断言 exit=0、`[cj-bridge] set window:`、`ExecuteScript`
+  全 `hr=0x00000000`、自检 `>=57 passed, 0 failed`、无 `[frontend] ... FAIL`；日志随 artifact 上传。
+- **鸿蒙 PC 真机必跑回归清单**：`docs/ohos-device-regression.md`（发布前 P0 清单：冷启动、多窗口 label
+  路由、能力位、菜单、声明式对话框、剪贴板权限边界、`icon`/`permissions` 派生、串口降级、既有
+  `scripts/e2e/test-ohos-capabilities.sh` 全插件探针与证据口径；真机项不得以 Linux/E2E 代替）。
+- **文档一致性门禁**：`scripts/check-docs.sh`（接入 `check-static.sh`）校验根 README（中/英）、`npm/README.md`、
+  `docs/使用文档.md`、官网的 SDK 1.2.1+/stdx 1.2.1.1 前置口径、测试计数（框架 357 / CLI 23）、
+  npm 当前版本与 14 个官方插件口径，防 npm 页介绍停在 2.1.3 这类漂移。
+
+### Fixed
+- `findRuntimeLibDir` 优先宿主平台+架构并排除 `ohos` 交叉目录（此前 SDK 同装 `linux_ohos_aarch64_cjnative`
+  时 doctor 误选它并报假的 `LD_LIBRARY_PATH` 告警）。
+- `scripts/release-assets.sh` 在 `pipefail` 下用临时清单查 tar 条目，避免 `tar | grep -q` 的 SIGPIPE 把
+  「已含 prebuilt」误判为缺失；`scripts/atomgit-release.sh` POST 创建改走 JSON body + 编码 token 查询串。
+
 ## [2.4.9] - 2026-12-18
 
 ### Fixed

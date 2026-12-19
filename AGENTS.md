@@ -31,7 +31,7 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
 4. 跑不起来就如实说明（含「哪些平台未验证」），禁止把未验证说成通过。
 5. 单元测试为**渐进目标**：新增纯函数/解析器优先补 `cjpm test`；框架整体端到端仍以实机为准。
    仓颉侧测试放在 `src/tests/` 子包（`package cjTauri.tests`，可访问父包符号），入口是 `scripts/test.sh`；
-   当前 349 个用例。C 桥的公共核心（`native/core/bridge_core.c`）另有一份**桩平台自检**
+   当前 357 个用例（CLI 另有 23 个，`cd cli && cjpm test`）。C 桥的公共核心（`native/core/bridge_core.c`）另有一份**桩平台自检**
    （`native/tests/test_bridge_core.c`，263 项断言，不依赖 SDK / 图形栈），入口是
    `scripts/test-bridge-core.sh`——`test.sh` 与 `check-static.sh` 都会跑它。
    `src/` 根只留框架源码——`cjpm` 不扫描顶层 `tests/` 目录，挪出去会静默变成 0 个用例。
@@ -344,7 +344,7 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
   `/cygdrive/<盘符>/…` 规范成原生路径（`examples/cjnote/src/cjh_host.cj` 的 `nativePathOf`，
   平台差异走 `@When[os == "Windows"]`、非 Windows 分支恒等）。**凡是读 `HOME` / `XDG_*` 拼路径的
   宿主代码都该过这一层**——`$HOME` 在 Git Bash / MSYS 下与原生进程看到的不是同一个字符串。
-- **`CANGJIE_STDX` 要指 stdx 的 `dynamic/stdx`（DLL 目录），不是 stdx 包根**：`cli/src/resolve.cj`
+- **`CANGJIE_STDX` 要指 stdx 的 `static/stdx` 或 `dynamic/stdx` 库目录（按链接形态；**不是 stdx 包根**）**：`cli/src/resolve.cj`
   把它**逐字**写进生成工程的 `[target.<triple>.bin-dependencies]`，给错了照样 `create` 成功——一直要到
   在那个新工程里 `cjpm build` 才炸：`root package '<名>' imports package 'stdx.encoding.json' in its
   source code, but the dependency info is missing`。CLI 自己的报错文案里就写着「指向 stdx 动态库目录」，
@@ -1143,7 +1143,7 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
 ## 6. 版本与发版
 
 - 语义化版本。0.x 阶段：新增能力进中间位（0.6.0 → 0.7.0 → 0.8.0），修复进末位（0.8.0 → 0.8.1）；
-  **1.0.0（2026-10-17）起对外 API 进入稳定承诺**，此后不兼容变更进主版本、新能力进次版本、修复进末位。当前 **2.1.3**。
+  **1.0.0（2026-10-17）起对外 API 进入稳定承诺**，此后不兼容变更进主版本、新能力进次版本、修复进末位。当前 **2.4.9**。
 - 必须同步的**六个位置**（`bash scripts/check-version.sh` 校验，权威目标是 CHANGELOG 顶部已发版段）：
   1. `cjpm.toml` 的 `version`（框架包）
   2. `cli/cjpm.toml` 的 `version` 与 `cli/src/project.cj` 的 `cliVersion()`（`--version` / `info` 打印它）
@@ -1182,6 +1182,35 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
      `npm-pack.sh` 自动带进包；CLI 静态化（`cli/cjpm.toml` 的 `--static --static-std`）是预编译
      可用的硬前提——动态产物在没装 SDK 的用户机上照样跑不动。未配 secret 时照旧发不含
      prebuilt 的包，源码构建回落路径不变；要手工带 prebuilt 仍可用本机 `npm-pack.sh`。
+  5. **Release 附件自动化**（`.github/workflows/release.yml`）：tag `v*` 推送或本 workflow /
+     `scripts/release-assets.sh` / `scripts/atomgit-release.sh` 变更（含 `main` 推送补发当前版本）或
+     `workflow_dispatch` 时，在 ubuntu 上按对应 tag 源码重建 tgz 与预编译 CLI，由
+     `scripts/release-assets.sh` 提取 `cj-tauri-<ver>-linux-x64` / `cj-tauri-<ver>-win32-x64.exe`、
+     `cj-tauri-<ver>.tgz`、`SHA256SUMS.txt` 并抽 CHANGELOG 同版本段 notes，用 `gh release create/upload --clobber`
+     自动发 GitHub Release 附件。2.4.9 的 tag 早于该 workflow：推 main 变更本 workflow/脚本即按
+     `npm/package.json` 版本补发 2.4.9（幂等）。
+     **AtomGit 镜像**由 `scripts/atomgit-release.sh` 完成（`POST /repos/{owner}/{repo}/releases` →
+     `GET .../releases/{tag}/upload_url` → `PUT`），要求仓库 secret **`ATOMGIT_TOKEN`**（AtomGit 用户令牌，
+     带 release 写权限；仓库目标固定 `qq8864/cj-tauri`，可用 `ATOMGIT_REPOSITORY` 覆盖）。GitHub Actions 的
+     `github.token` 无 AtomGit 权限，不能替代；未配 secret 时 workflow 打 notice 明确跳过 AtomGit、仍发
+     GitHub Release（不把未镜像伪装成功），upload 失败非 2xx 则让 job 失败。本地无 token 时脚本打印跳过并 exit 0。
+- **Windows 实机冒烟**：`.github/workflows/windows-smoke.yml`（`windows-latest`，无需 SDK）跑
+  `scripts/windows-smoke.ps1`，驱动入库的 `examples/typing-poem/dist-single/typing-poem.exe` 在
+  `CJ_TYPING_SELFCHECK=1` 下跑页面自检并自行 `typing:quit`。判据：exit=0、stderr 有 `[typing] main start`、
+  `[cj-bridge] set window:`、`js -> native`、`ExecuteScript` 全 `hr=0x00000000`、自检 `>=57 passed, 0 failed`、
+  无 `[frontend] ... FAIL`；失败上传 stderr 日志 artifact。**`.ps1` 必须保持纯 ASCII**（PowerShell 5.1 限制），
+  改了自检日志格式要同步脚本里的 ASCII 断言。
+- **鸿蒙 PC 真机必跑清单**：`docs/ohos-device-regression.md`（发布前 P0 回归：冷启动/多窗口 label 路由/
+  能力位如实/菜单/声明式 overlay 对话框/剪贴板权限边界/`icon`+`[ohos] permissions` 派生/串口降级，以及既有
+  自动化设备探针 `scripts/e2e/test-ohos-capabilities.sh`）；真机项不可用 Linux 单测或静态门禁替代，
+  未验项如实记录。**SDK 前置口径**：Cangjie SDK **1.2.1 及以上**（1.2.0 打包的 exe 到其他系统会崩溃），
+  配套 stdx **1.2.1.1**；`cj-tauri doctor [--fix]` 会校验并汇总修复命令（不改父 shell/系统包）。
+- **文档一致性门禁**：`scripts/check-docs.sh`（由 `scripts/check-static.sh` 调用）校验 npm README 的
+  当前版本、根/中文 README、npm README、使用文档、官网的 SDK 1.2.1+/stdx 1.2.1.1 前置口径、实际 `@Test`
+  计数（框架 357 / CLI 23）、官方插件数（14）与入口文档引用。改测试/版本/前置时必须同步；npm 包页正文
+  来自 `npm/README.md`（随 npm tarball 发布），不是根 README。
+  新增文档/发布设施与入口：`scripts/release-assets.sh`、`scripts/atomgit-release.sh`、`scripts/windows-smoke.ps1`、
+  `docs/ohos-device-regression.md`（均已被门禁或 workflow 引用）。
 
 ## 7. 交付检查清单
 

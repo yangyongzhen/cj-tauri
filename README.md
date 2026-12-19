@@ -57,7 +57,7 @@ no bundled third-party runtimes, double-click to run. How they were verified:
 ### Option 2: npm, write your own app (recommended)
 
 ```bash
-npx cj-tauri doctor              # names what is missing and how to fix it — first thing on a new machine
+npx cj-tauri doctor --fix        # names what is missing and prints copy-paste fixes — first thing on a new machine
 npx cj-tauri create myapp        # no install needed
 cd myapp && npx cj-tauri dev     # takes over the Vite dev server (Vue/React templates), HMR in-window
 ```
@@ -150,7 +150,7 @@ core vs ≈4,600 — see [Ionic与cj-tauri-桥接层对比.md](docs/Ionic与cj-t
 ## Security model: claims you can check
 
 Security claims are worth little as prose, so every row below maps to a real test case under
-`src/tests/` — rerun them with `bash scripts/test.sh` (currently **349 tests, all green**; the
+`src/tests/` — rerun them with `bash scripts/test.sh` (currently **357 tests, all green**; the
 long-form design lives in `docs/安全模型.md`, Chinese).
 
 | Threat | Defence | Assertion (test case) |
@@ -377,7 +377,7 @@ asserted screenshots), `cj-tauri-troubleshoot` (field-tested pitfall quick refer
   implemented on both Windows and Linux and reported honestly by `system:host`; "minimize to tray"
   is a host primitive (`minimizeToTray`) that degrades to a plain minimize with one stderr line when
   no tray is available
-- ✅ Engineering: 349 unit tests + SDK-free static gates (what CI runs) + unattended example self-checks
+- ✅ Engineering: 357 unit tests + 23 CLI tests + SDK-free static gates (what CI runs) + unattended example self-checks
 - ✅ HarmonyOS PC (ArkWeb, 2in1): page-side `system:version` round trip, multi-window label routing,
   `music` / `movie` examples closed-loop on device; `cj-tauri create --template ohos` generates a
   project that builds into an installable hap

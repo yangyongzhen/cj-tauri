@@ -1,0 +1,175 @@
+# GitHub Actions：Release 附件打包与发布（GitHub Releases + 可选 AtomGit 镜像）
+#
+# 为什么单独一个 workflow：
+#   - npm-publish.yml 已经负责 tag 推送时的 npm 发布（trusted publishing）；本 workflow 负责
+#     「发布页附件」——tgz、linux-x64 CLI、win32-x64 cj-tauri.exe、SHA256SUMS.txt，并从
+#     CHANGELOG 抽同版本段作为 Release notes；
+#   - 2.4.9 及更早的 tag 是在本 workflow 出现前推的，没有挂过附件。`push main` 且变更是
+#     本 workflow/脚本时，会用 main 的 npm/package.json 版本找到对应 tag，在 worktree 里
+#     按该 tag 源码构建并补发附件（幂等：gh release upload --clobber）。
+#
+# 触发：
+#   - push tags v*（新版本自动发 Release 附件）
+#   - push main 且改本 workflow / 两个 release 脚本（补发当前版本；也用于改脚本后重跑）
+#   - workflow_dispatch 手动指定 tag（留空 = main 当前版本）
+#
+# 所需 secrets（沿用 npm-publish/ci.yml）：
+#   CANGJIE_SDK_URL / CANGJIE_STDX_URL：可选；未配置时只发源码 tgz（无预编译 CLI），并打 notice。
+#   ATOMGIT_TOKEN：可选；带 release 写权限的 AtomGit 用户令牌。未配置时跳过镜像并打 notice，
+#                 不会静默成功；配置后会创建/补传 AtomGit Release 附件（qq8864/cj-tauri）。
+#   注：GitHub Actions 默认 GITHUB_TOKEN 无 AtomGit 权限，不能用它代替 ATOMGIT_TOKEN。
+name: release assets
+
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/release-assets.sh'
+      - 'scripts/atomgit-release.sh'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要补发附件的 tag（留空=main 的 npm/package.json 版本）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-assets-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Resolve tag and source worktree
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            PKG_MAIN="$(node -p "require('./npm/package.json').version")"
+            TAG="v${PKG_MAIN}"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) echo "tag 必须以 v 开头: $TAG" >&2; exit 1 ;;
+          esac
+          git fetch origin --tags --force || true
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${TAG}" = "${GITHUB_REF_NAME}" ]; then
+            SRC="$GITHUB_WORKSPACE"
+          else
+            SRC="$RUNNER_TEMP/release-src"
+            rm -rf "$SRC"
+            git worktree add --detach "$SRC" "$TAG"
+          fi
+          VER="${TAG#v}"
+          PKG_VER="$(node -p "require('${SRC}/npm/package.json').version")"
+          if [ "$PKG_VER" != "$VER" ]; then
+            echo "tag $TAG 与源码 npm/package.json 版本 $PKG_VER 不一致" >&2
+            exit 1
+          fi
+          echo "已按 $TAG 准备源码（$SRC）"
+          {
+            echo "tag=$TAG"
+            echo "version=$VER"
+            echo "src=$SRC"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Probe SDK and AtomGit secrets
+        id: probe
+        env:
+          CANGJIE_SDK_URL: ${{ secrets.CANGJIE_SDK_URL }}
+          CANGJIE_STDX_URL: ${{ secrets.CANGJIE_STDX_URL }}
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          if [ -n "${CANGJIE_SDK_URL:-}" ] && [ -n "${CANGJIE_STDX_URL:-}" ]; then
+            echo "sdk=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "sdk=0" >> "$GITHUB_OUTPUT"
+            echo "::notice title=预编译 CLI 跳过::未配置 CANGJIE_SDK_URL / CANGJIE_STDX_URL；Release 只含源码 tgz"
+          fi
+          if [ -n "${ATOMGIT_TOKEN:-}" ]; then
+            echo "atomgit=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "atomgit=0" >> "$GITHUB_OUTPUT"
+            echo "::notice title=AtomGit 镜像跳过::未配置 ATOMGIT_TOKEN（需带 release 写权限）；仅发布 GitHub Release 附件"
+          fi
+
+      - name: 构建双平台静态 CLI（linux-x64 原生 + win32-x64 交叉）
+        if: steps.probe.outputs.sdk == '1'
+        env:
+          CANGJIE_SDK_URL: ${{ secrets.CANGJIE_SDK_URL }}
+          CANGJIE_STDX_URL: ${{ secrets.CANGJIE_STDX_URL }}
+          SRC_DIR: ${{ steps.resolve.outputs.src }}
+        run: bash "$SRC_DIR/scripts/ci-build-cli.sh"
+
+      - name: 打包 npm tgz
+        env:
+          SRC_DIR: ${{ steps.resolve.outputs.src }}
+        run: bash "$SRC_DIR/scripts/npm-pack.sh"
+
+      - name: 生成 Release 附件与校验和
+        env:
+          SRC_DIR: ${{ steps.resolve.outputs.src }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          bash scripts/release-assets.sh "$SRC_DIR" "$VERSION" \
+            "$GITHUB_WORKSPACE/release-assets" "$GITHUB_WORKSPACE/release-notes.md"
+
+      - name: 发布 GitHub Release 附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$GITHUB_WORKSPACE"/release-assets/* \
+              --clobber --repo "$GITHUB_REPOSITORY"
+            echo "[release] 已更新既有 GitHub Release $TAG 附件"
+          else
+            gh release create "$TAG" "$GITHUB_WORKSPACE"/release-assets/* \
+              --verify-tag --title "cj-tauri ${VERSION}" \
+              --notes-file "$GITHUB_WORKSPACE/release-notes.md" \
+              --repo "$GITHUB_REPOSITORY"
+            echo "[release] 已创建 GitHub Release $TAG 并上传附件"
+          fi
+
+      - name: 镜像 Release 到 AtomGit（需 ATOMGIT_TOKEN）
+        if: steps.probe.outputs.atomgit == '1'
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          bash scripts/atomgit-release.sh "$TAG" "$VERSION" \
+            "$GITHUB_WORKSPACE/release-assets" "$GITHUB_WORKSPACE/release-notes.md"
+
+      - name: 展示附件清单
+        if: always()
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          echo "tag=${TAG:-?} version=${VERSION:-?}"
+          ls -lh "$GITHUB_WORKSPACE/release-assets" 2>/dev/null || true

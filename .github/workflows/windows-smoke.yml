@@ -1,0 +1,71 @@
+# GitHub Actions：Windows 实机 runner 冒烟（单文件预编译 GUI exe）
+#
+# 为什么单独一个 workflow：
+#   - 现有 ci.yml 的 sdk 作业只在 ubuntu 跑 cjpm build/test；单文件 Windows exe 的
+#     WebView2 启动、桥 ExecuteScript、页面自检与退出只能真机/Windows runner 证明；
+#   - windows-latest 是真实 Windows 环境（自带 WebView2 Runtime/Edge、PowerShell），
+#     不依赖仓颉 SDK 或 C 桥构建，直接跑入库的 examples/typing-poem/dist-single/typing-poem.exe
+#     （CJ_TYPING_SELFCHECK=1 页面自跑断言后 typing:quit 自行退出），耗时约几秒；
+#   - 判据在 scripts/windows-smoke.ps1：exit=0、`[cj-bridge] set window:`、`ExecuteScript` 全 hr=0、
+#     自检 `N passed, 0 failed`（N>=57）、无 `[frontend] ... FAIL`；失败打印并上传 stderr 日志。
+#
+# 触发：改本 workflow / 冒烟脚本 / 入库 exe 时自动跑；PR 同样；也支持手动 workflow_dispatch。
+# 注意：这个 job 只覆盖「单文件 GUI exe 实机冒烟」；带 SDK 的完整编译/单测仍由 ci.yml sdk 作业
+# （需要仓库 secrets 提供 SDK/stdx 安装包）负责，二者互补。
+name: windows smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-smoke.yml'
+      - 'scripts/windows-smoke.ps1'
+      - 'examples/typing-poem/dist-single/typing-poem.exe'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-smoke.yml'
+      - 'scripts/windows-smoke.ps1'
+      - 'examples/typing-poem/dist-single/typing-poem.exe'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-single-file-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Runner and WebView2 runtime info
+        shell: powershell
+        run: |
+          Write-Host ("PSVersion=" + $PSVersionTable.PSVersion)
+          Write-Host ("Arch=" + $env:PROCESSOR_ARCHITECTURE + " OS=" + [Environment]::OSVersion.VersionString)
+          $exe = Get-Item -LiteralPath 'examples\typing-poem\dist-single\typing-poem.exe'
+          Write-Host ("exe_bytes=" + $exe.Length + " sha256=" + (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash)
+          $keys = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          )
+          foreach ($k in $keys) {
+            if (Test-Path -LiteralPath $k) {
+              $pv = (Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue).pv
+              Write-Host ("webview2_key=" + $k + " pv=" + $pv)
+            }
+          }
+
+      - name: Run typing-poem single-file smoke
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows-smoke.ps1
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-logs
+          path: target/windows-smoke/
+          if-no-files-found: ignore

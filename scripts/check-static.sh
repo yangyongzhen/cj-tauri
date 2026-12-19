@@ -14,6 +14,8 @@
 #   9. E2E 入口卫生（scripts/e2e/test-*.sh）：必须 source 公共层并声明平台守卫——
 #      没有守卫的入口会把「跑在错的机器上」变成静默通过
 #  10. 官网静态自检（website/）：引用存在性、零外部依赖、中英文案覆盖、锚点与结构、OG 尺寸
+#  11. 公开文档一致性（scripts/check-docs.sh）：npm README 当前版本、SDK 1.2.1+/stdx 1.2.1.1
+#      前置口径、实际测试计数（框架/CLI @Test）、官方插件数与入口文档引用
 #
 # 用法：bash scripts/check-static.sh
 # 退出码：0 = 全部通过；1 = 有失败项（每项失败都会打印 FAIL 行）
@@ -264,6 +266,15 @@ if SITE_CHECK_QUICK=1 bash scripts/site-check.sh; then
     ok "官网静态自检通过（引用存在性 / 零外部依赖 / 中英文案覆盖 / 锚点与结构 / OG 尺寸）"
 else
     bad "官网静态自检失败（明细见上）"
+fi
+
+# ------------------------------------------- 11. 公开文档版本/前置/计数一致
+section "公开文档版本/前置/计数一致"
+before=$fails
+if bash scripts/check-docs.sh; then
+    ok "npm/根 README/中文 README/使用文档/官网口径与当前版本、SDK 1.2.1+、测试计数、插件数一致"
+else
+    bad "公开文档一致性检查失败（明细见上）"
 fi
 
 # ------------------------------------------------------------------ 汇总

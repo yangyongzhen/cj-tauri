@@ -37,36 +37,47 @@
 | **只认字母键** | 不做输入法、不判大写锁定、不弹「你打错了」的窗口——敲错就是连击清零、继续 | `ui/index.html` |
 | **离线可跑** | 诗库与 three.js 都在本地，全程不发一个网络请求 | `src/poems.cj` + `ui/vendor/three.min.js` |
 
-## 2. 5 分钟跑起来
+## 2. 5 分钟跑起来（统一形态）
+
+> **2026-12-20 迁移说明**：本示例已迁到 RFC-002 统一形态（`cj-tauri.toml` 清单 + 业务 static 包 + `assets/`）——
+> 页面在 `assets/ui/`、能力清单在 `assets/capabilities/`、图标在 `assets/branding/`；`src/main.cj` 改为
+> `build(): AppSpec`，three.js 由 `app.readAsset` 读出后经 `addInitScript()` 注入；成绩文件改存 `app.dataDir()`。
+> 下文提到 `ui/`、`capabilities/`、`run.bat` 的段落为迁移前记录。
 
 ### 前置
 
-- 仓颉 SDK **1.2.0**（含 stdx）；默认装在别处就设好 `CANGJIE_HOME`、`CANGJIE_STDX`（`run.bat` 认这两个变量）。
+- 仓颉 SDK **1.2.1 及以上**（含配套 stdx 1.2.1.1）；默认装在别处就设好 `CANGJIE_HOME`、`CANGJIE_STDX`。
 - Windows 10/11 + **WebView2 Runtime**（Win11 自带；本机实测 `122.0.2365.106`）。
 - C 桥产物 `native/libcjtbridge.dll`：**本地产物不入库**，第一次跑之前先 `native\build_win.bat` 构建一次。
 
 ### 跑
 
-```bat
-examples\typing-poem\run.bat
+桌面（统一形态：`cj-tauri sync` 按清单派生 `targets/` 骨架）：
+
+```bash
+cd examples/typing-poem
+cj-tauri sync desktop
+cj-tauri build
+cj-tauri run
 ```
 
-`run.bat` 做三件事：`cjpm build` → 把 SDK 运行时 / stdx / C 桥 / WebView2Loader 塞进 `PATH`
-→ **切到 `examples\typing-poem` 再启动**（应用按相对路径读 `capabilities\` 与 `ui\index.html`），
-退出后自动摘出日志里的 `[typing]` / `[cj-bridge]` / `[frontend]` 三类行。
+鸿蒙 PC（2in1）发布包：
 
-诊断一律走 **stderr**，落在 `%TEMP%\cj-typing-poem.log`：仓颉 `println` 的 stdout 有缓冲，
-进程被强杀时日志会丢，所以本项目的实机取证以 stderr 为准。
-`run.bat` 按项目规范保持**纯 ASCII**（cmd.exe 以 OEM 码页读 `.bat`，非 ASCII 字节会吞掉后续行）。
+```bash
+cj-tauri sync ohos
+bash tools/build-ohos-app.sh   # 构建前临时把 deviceTypes 收窄为 ["2in1"]，产物为签名 .app
+```
 
-还有一个人眼验收用的姿势——**指定某一首直开**它的卡片，跳过选诗面板：
+旧 `run.bat` 与旧目录布局（`ui/`、`capabilities/`）未随本次迁移更新；单文件打包改用
+`bash scripts/pack-win-single.sh --manifest examples/typing-poem`（见 `docs/使用文档.md`）。
+诊断一律走 **stderr**（仓颉 `println` 的 stdout 有缓冲，进程被强杀时日志会丢），人眼验收钩子保留：
 
-```bat
-set CJ_TYPING_POEM=changgexing
-examples\typing-poem\run.bat
+```bash
+CJ_TYPING_POEM=changgexing cj-tauri run   # 指定诗 id 直开，跳过选诗面板
 ```
 
 `changgexing` 是诗 id（见 `src/poems.cj`，如 `yonge` / `jingyesi` / `youziyin`）；写错 id 会退回选诗面板。
+（本次迁移在 Windows 上验证了 `sync ohos` + `tools/build-ohos-app.sh` 的签名 `.app` 产物；桌面骨架按统一形态通用流程，未在本次迁移单独复测。）
 
 ### 应该看到什么
 

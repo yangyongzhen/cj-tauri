@@ -32,6 +32,14 @@
   `docs/使用文档.md`、官网的 SDK 1.2.1+/stdx 1.2.1.1 前置口径、测试计数（框架 357 / CLI 23）、
   npm 当前版本与 14 个官方插件口径，防 npm 页介绍停在 2.1.3 这类漂移。
 
+### Changed
+- **examples/typing-poem 与 examples/typing-english 迁移到统一形态**：新增 `cj-tauri.toml` 清单并把业务包改为
+  `output-type = "static"`（补 `aarch64-linux-ohos` 目标段）；前端移到 `assets/ui/`、能力清单移到
+  `assets/capabilities/`、新增 `assets/branding/` 图标三件套；`src/main.cj` 改为 `build(): AppSpec`
+  （typing-poem 的 three.js 改由 `app.readAsset` 读出后经 `addInitScript()` 注入），成绩文件改存
+  `app.dataDir()`（鸿蒙沙箱，懒加载）；新增 `tools/build-ohos-app.sh` 产出鸿蒙 PC（2in1）发布 `.app`。
+  两个示例旧的 `run.bat` 与旧目录布局的单文件打包命令未随迁，单文件打包改用 `--manifest <工程根>`。
+
 ### Fixed
 - `findRuntimeLibDir` 优先宿主平台+架构并排除 `ohos` 交叉目录（此前 SDK 同装 `linux_ohos_aarch64_cjnative`
   时 doctor 误选它并报假的 `LD_LIBRARY_PATH` 告警）。

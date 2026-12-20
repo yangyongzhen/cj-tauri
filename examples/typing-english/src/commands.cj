@@ -17,8 +17,23 @@ import cjTauri.*
  *   · `typing:quit`   页面上的退出按钮 / 自检跑完自己收尾。
  */
 
-/** 最好成绩落盘位置（相对运行目录 = 项目根）。`.local` 后缀已加进根 .gitignore：本机数据不进仓 */
+/** 最好成绩文件名；实际目录优先 app.dataDir()（鸿蒙 = 应用沙箱 filesDir），为空回落当前目录 */
 let SCORES_PATH = "typing-english-scores.local.json"
+
+func scoresFilePath(app: TauriApp): String {
+    let dir = app.dataDir()
+    if (dir.size > 0) {
+        if (!exists(dir)) {
+            try {
+                Directory.create(dir, recursive: true)
+            } catch (e: Exception) {
+                eprintln("[english] 创建数据目录失败：${e}")
+            }
+        }
+        return dir + "/" + SCORES_PATH
+    }
+    return SCORES_PATH
+}
 
 // ---------------------------------------------------------------- 参数读取
 
@@ -76,22 +91,25 @@ func round1(x: Float64): Float64 {
  * public 是必须的：它作为命令构造参数出现在 `public init` 上（换成 internal 就编译不过）。
  */
 public class ScoreStore {
-    private let path: String
+    private let app: TauriApp
     private var root: JsonObject
+    private var loaded: Bool = false
 
-    init(path: String) {
-        this.path = path
+    init(app: TauriApp) {
+        this.app = app
         this.root = JsonObject()
-        this.load()
     }
 
-    private func load(): Unit {
+    private func ensureLoaded(): Unit {
+        if (this.loaded) { return }
+        this.loaded = true
+        let path = scoresFilePath(this.app)
         try {
-            let text = String.fromUtf8(File.readFrom(this.path))
+            let text = String.fromUtf8(File.readFrom(path))
             let parsed = JsonValue.fromStr(text)
             match (parsed.kind()) {
                 case JsonKind.JsObject => this.root = parsed.asObject()
-                case _ => eprintln("[english] 成绩文件不是 JSON 对象，本轮从空开始：${this.path}")
+                case _ => eprintln("[english] 成绩文件不是 JSON 对象，本轮从空开始：${path}")
             }
         } catch (e: Exception) {
             // 第一次跑就是这条路径——没有成绩文件是正常状态，不是错误，不打日志
@@ -99,6 +117,7 @@ public class ScoreStore {
     }
 
     func recordOf(id: String): Option<JsonObject> {
+        this.ensureLoaded()
         match (this.root.get(id)) {
             case Some(v) =>
                 match (v.kind()) {
@@ -110,20 +129,24 @@ public class ScoreStore {
     }
 
     func put(id: String, record: JsonObject): Unit {
+        this.ensureLoaded()
         this.root.put(id, record)
     }
 
     func raw(): JsonValue {
+        this.ensureLoaded()
         return this.root
     }
 
     func save(): Bool {
+        this.ensureLoaded()
+        let path = scoresFilePath(this.app)
         try {
             // File.writeTo 是覆盖写：文件已存在会截断，不需要先删
-            File.writeTo(this.path, this.root.toJsonString().toArray())
+            File.writeTo(path, this.root.toJsonString().toArray())
             return true
         } catch (e: Exception) {
-            eprintln("[english] 成绩写盘失败：${e}（路径 ${this.path}，本轮成绩只在内存里）")
+            eprintln("[english] 成绩写盘失败：${e}（路径 ${path}，本轮成绩只在内存里）")
             return false
         }
     }
@@ -340,7 +363,11 @@ func parsePop(text: String): Int64 {
 
 /** `typing:config`：把宿主侧的运行模式交给页面（自检 / 成绩文件位置 / 弹窗时长） */
 public class TypingConfigCommand <: CommandHandler {
-    public init() {}
+    private let app: TauriApp
+
+    public init(app: TauriApp) {
+        this.app = app
+    }
 
     public func handle(cmd: String, args: JsonObject, ipc: IpcContext): JsonValue {
         let _ = cmd
@@ -349,7 +376,7 @@ public class TypingConfigCommand <: CommandHandler {
         let obj = JsonObject()
         obj.put("selfCheck", JsonBool(selfCheckEnabled()))
         obj.put("startLesson", JsonString(preset))
-        obj.put("scoresPath", JsonString(SCORES_PATH))
+        obj.put("scoresPath", JsonString(scoresFilePath(this.app)))
         obj.put("popMs", JsonInt(popupMs()))
         obj.put("lessons", JsonInt(lessons().size))
         obj.put("words", JsonInt(totalWords()))

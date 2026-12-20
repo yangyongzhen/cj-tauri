@@ -43,38 +43,33 @@
 - **只跟自己比**：成绩按「一课」存自己的历史最好，不排行、不联网、不上传（`typing-english-scores.local.json`）。
 - **正确率与速度都要**：三星要求正确率 ≥95% 且速度 ≥12 词/分，二星放宽到 85% / 8 词/分。
 
-## 2. 跑起来
+## 2. 跑起来（统一形态）
 
-### Windows
+> **2026-12-20 迁移说明**：本示例已迁到 RFC-002 统一形态（`cj-tauri.toml` 清单 + 业务 static 包 + `assets/`）——
+> 页面在 `assets/ui/index.html`、能力清单在 `assets/capabilities/default.json`、图标在 `assets/branding/`；
+> `src/main.cj` 改为 `build(): AppSpec`，成绩文件改存 `app.dataDir()`。下文提到 `ui/`、`capabilities/`、
+> `run.bat` 的段落为迁移前记录。
 
-```bat
-cd examples\typing-english
-run.bat                :: 正常开窗玩
-run.bat selfcheck      :: 无人值守：页面自己把一课打完，回投 38 条断言后退出
-```
-
-`run.bat` 认 `CANGJIE_HOME` / `CANGJIE_STDX` 两个环境变量（没设就用它内置的默认路径），
-日志落在 `%TEMP%\cj-typing-english.log`——**GUI 产物双击时 stderr 是无效句柄**，
-所以脚本一律带 `2> 日志` 启动，取证看那个文件（AGENTS §4 有这条坑的完整形状）。
-
-不想装仓颉 SDK 也可以直接用随仓库分发的单文件包：
-
-```bat
-dist-single\typing-english.exe      :: 双击即开（GUI 子系统，不弹黑窗）
-```
-
-它是在 Linux 上用 `bash scripts/winbuild.sh examples/typing-english` 交叉编出来的
-（4.8 MB：仓颉运行时静态链进来、`WebView2Loader.dll` 内嵌成字节、页面与能力清单以 base64
-编进源码，导入表里只有系统 DLL）。**只有构造证据、还没有 Windows 真机运行证据**，判据见 §6。
-
-### Linux
+### 桌面
 
 ```bash
 cd examples/typing-english
-export LD_LIBRARY_PATH=<stdx>/dynamic/stdx:<仓颉SDK>/runtime/lib/linux_x86_64_cjnative:<仓库>/native:$LD_LIBRARY_PATH
-CJ_TYPING_SELFCHECK=1 ./target/release/bin/main 2> /tmp/te.log    # 自检
-./target/release/bin/main                                         # 正常玩
+cj-tauri sync desktop
+cj-tauri build
+cj-tauri run
 ```
+
+### 鸿蒙 PC（2in1）
+
+```bash
+cj-tauri sync ohos
+bash tools/build-ohos-app.sh   # 构建前临时把 deviceTypes 收窄为 ["2in1"]，产物为签名 .app
+```
+
+旧 `run.bat`、`target/release/bin/main` 与 `scripts/winbuild.sh examples/typing-english`（旧目录布局）未随本次迁移更新；
+单文件打包改用 `bash scripts/pack-win-single.sh --manifest examples/typing-english`；随仓库分发的旧单文件包
+`dist-single\typing-english.exe` 仍是迁移前产物。本次迁移在 Windows 上验证了 `sync ohos` +
+`tools/build-ohos-app.sh` 的签名 `.app`；桌面骨架按统一形态通用流程，未在本次迁移单独复测。
 
 三个环境变量（都只在诊断与取图时用，日常玩不需要）：
 

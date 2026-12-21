@@ -9,7 +9,7 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
-## [Unreleased]
+## [2.4.10] - 2026-12-21
 
 ### Added
 - **`cj-tauri doctor --fix` 与严格版本门禁**：校验 Cangjie SDK **≥1.2.1**（1.2.0 打包的 exe 在其他系统会崩）、

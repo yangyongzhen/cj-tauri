@@ -9,7 +9,7 @@ uses ArkWeb. The same Cangjie business code, command layer and capability checks
 - Documentation: [usage guide](https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md) ·
   [changelog](https://atomgit.com/qq8864/cj-tauri/blob/main/CHANGELOG.md) ·
   [website](https://yangyongzhen.github.io/cj-tauri/)
-- Current package version: **2.4.9**
+- Current package version: **2.4.10**
 - Verified on real hardware: **Windows (WebView2)**, **Linux (WebKitGTK)** and
   **HarmonyOS PC (ArkWeb, 2in1 desktop)**. Host feature coverage on HarmonyOS is still narrower
   than on desktop — see [Platform status](#platform-status).
@@ -166,8 +166,14 @@ old-form examples still use the positional mode and their `src/packed_assets.cj`
   for the per-feature matrix.
 - **macOS**: not supported/tested in this release.
 
-## Current release notes (2.4.9)
+## Current release notes (2.4.10)
 
+- **2.4.10** — issue #18/#19 fixes: `[app] versionCode` / `version_code` explicit override plus
+  default derived from `version` (`major*1000000 + minor*10000 + patch*100`; 1.0.1 → 1000100), and
+  `sync ohos` now preserves an existing `targets/ohos/build-profile.json5` signing config; adds
+  `cj-tauri doctor --fix` strict SDK 1.2.1+ / paired stdx 1.2.1.1 validation; automated release
+  assets/checksums and Windows single-file smoke; `typing-poem` / `typing-english` moved to the
+  unified manifest form.
 - **2.4.9** — refreshed this npm README (package page) to the 2.4.x feature set, current
   requirements and platform status. No runtime API changes in this patch.
 - **2.4.8** — manifest `[app] icon` and `[ohos] permissions`; `--manifest` single-file packaging

@@ -209,3 +209,14 @@ examples/typing-english/
 ├── run.bat                   启动器（纯 ASCII + CRLF；`run.bat selfcheck` 无人值守）
 └── README.md                 本文
 ```
+
+## 9. 上架审核整改（2026-12-21，1.0.1）
+
+- 审核驳回（原文见 `.verify/audit-feedback-20261221.json`）：① 未成年人教育类应用未提供举报功能（阻塞项）；
+  ② 窗口最大化/最小化无响应、主页退出/关闭按钮无响应（可提升项，不影响上架）。
+- 修复：HUD 与选课面板新增**举报与反馈**按钮与弹层（举报邮箱 `534117529@qq.com` 可复制、
+  举报电话 12377 / 12321、可填写并复制举报内容）；选课面板补「退出应用」按钮，
+  解决遮罩覆盖 HUD 导致退出按钮点不到的问题。
+- 取证：`.verify/english-101-report.png`（无头 Chrome 注入模拟桥打开举报弹层）。
+- 提审：版本 1.0.1 / versionCode 1000100 → packageId `2110481240221047168`，`release submit` accepted（预审中）。
+- 注意：`cj-tauri sync` 会把 `AppScope/app.json5` 的 `versionCode` 重置为 1000000，升版时需在构建前手工改。

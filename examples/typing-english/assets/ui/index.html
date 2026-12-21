@@ -522,6 +522,17 @@ body {
 }
 .card__best.none { color: var(--ink-dim); }
 
+.report-panel { max-width: 620px; }
+.report-list { margin: 0 0 14px; padding-left: 20px; font-size: 14px; line-height: 2; }
+.report-list b { color: var(--ink); }
+.report-label { display: block; font-size: 12.5px; color: var(--ink-soft); margin-bottom: 6px; line-height: 1.6; }
+.report-text {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  font: inherit; font-size: 14px; color: var(--ink); background: #fff;
+}
+.panel-row { margin-top: 18px; }
+
 /* 结算面板：星级最大，数字次之——成绩单的第一眼应该是「我今天几星」 */
 .settle {
   text-align: center;
@@ -607,6 +618,7 @@ body {
       <div class="stat" id="statSpeed"><b>0</b><span>词/分</span></div>
     </div>
     <button class="btn" id="btnPick" type="button">换一课 (Esc)</button>
+    <button class="btn" id="btnReport" type="button">举报与反馈</button>
     <button class="btn" id="btnQuit" type="button">退出</button>
   </div>
   <div id="bar"><i id="barFill"></i></div>
@@ -633,6 +645,10 @@ body {
     <p class="sub">照着屏幕上的单词敲字母，<b>打完一个词，它的中文意思就会从上边浮下来停几秒</b>——
       连着打就一条一条排队展示。打错的字母不扣分，只算进正确率。</p>
     <div class="cards" id="cards"></div>
+    <div class="row panel-row">
+      <button class="btn" id="btnPickReport" type="button">举报与反馈</button>
+      <button class="btn" id="btnPickQuit" type="button">退出应用</button>
+    </div>
   </div>
 </div>
 
@@ -650,6 +666,28 @@ body {
       <button class="btn btn--primary" id="btnAgain" type="button">再打一遍 (Enter)</button>
       <button class="btn" id="btnNext" type="button">换一课 (Esc)</button>
     </div>
+  </div>
+</div>
+
+<div id="report" class="overlay hidden">
+  <div class="panel report-panel">
+    <h2>举报与反馈</h2>
+    <p class="sub">本应用是离线学习工具，没有账号、评论、聊天或任何用户发布内容的功能。
+      如您发现违法违规内容，或对应用有投诉、举报、建议，请通过以下渠道联系我们，我们会及时核实处理。</p>
+    <ul class="report-list">
+      <li><b>举报邮箱</b>：<span id="reportEmail">534117529@qq.com</span>
+        <button class="btn" id="btnCopyEmail" type="button">复制邮箱</button></li>
+      <li><b>举报电话</b>：12377（全国网络违法和不良信息举报中心）</li>
+      <li><b>举报电话</b>：12321（网络不良与垃圾信息举报受理中心）</li>
+    </ul>
+    <label class="report-label" for="reportText">也可在这里写下举报/反馈内容，点「复制举报内容」后发送到上面的举报邮箱：</label>
+    <textarea id="reportText" class="report-text" rows="3" maxlength="500"
+      placeholder="请描述遇到的问题或需要举报的内容"></textarea>
+    <div class="row">
+      <button class="btn" id="btnCopyReport" type="button">复制举报内容</button>
+      <button class="btn btn--primary" id="btnReportClose" type="button">关闭</button>
+    </div>
+    <p class="sub" id="reportCopied" style="margin:10px 0 0;min-height:18px"></p>
   </div>
 </div>
 
@@ -1176,6 +1214,10 @@ function finishLesson() {
 document.addEventListener('keydown', function (ev) {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) { return; }
   var key = ev.key;
+  if (!$('report').classList.contains('hidden')) {
+    if (key === 'Escape') { ev.preventDefault(); hideReport(); }
+    return;
+  }
   if (key === 'Escape') {
     ev.preventDefault();
     showPicker();
@@ -1200,6 +1242,55 @@ $('btnNext').addEventListener('click', showPicker);
 $('btnAgain').addEventListener('click', restartCurrent);
 $('btnQuit').addEventListener('click', function () {
   invoke('typing:quit', {}).catch(function () {});
+});
+$('btnPickQuit').addEventListener('click', function () {
+  invoke('typing:quit', {}).catch(function () {});
+});
+
+/* 举报与反馈：离线应用没有用户发布内容，但未成年人相关投诉/举报通道必须在应用内可达 */
+function showReport() {
+  $('report').classList.remove('hidden');
+  $('reportCopied').textContent = '';
+  $('reportText').focus();
+}
+function hideReport() { $('report').classList.add('hidden'); }
+function copyText(text, okMsg) {
+  function done(ok) {
+    $('reportCopied').textContent = ok ? okMsg : '复制失败，请手动选中文本复制';
+    scLine('report-copy ok=' + ok);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { done(true); }, function () { fallback(); });
+    return;
+  }
+  fallback();
+  function fallback() {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      done(!!ok);
+    } catch (e) { done(false); }
+  }
+}
+$('btnReport').addEventListener('click', showReport);
+$('btnPickReport').addEventListener('click', showReport);
+$('btnReportClose').addEventListener('click', hideReport);
+$('btnCopyEmail').addEventListener('click', function () {
+  copyText($('reportEmail').textContent, '举报邮箱已复制');
+});
+$('btnCopyReport').addEventListener('click', function () {
+  var text = ($('reportText').value || '').trim();
+  if (!text) {
+    $('reportCopied').textContent = '请先写下举报或反馈内容';
+    return;
+  }
+  copyText(text, '举报内容已复制，请发送至 534117529@qq.com 或拨打 12377');
 });
 
 /* ============================================================================

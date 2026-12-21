@@ -2,7 +2,7 @@
 # cj-tauri sync 从这里派生 targets/ 骨架；cj-tauri check 校验它并检测骨架漂移。
 [app]
   name = "小学英语打字练习"
-  version = "1.0.0"
+  version = "1.0.1"
   # 应用标识：鸿蒙直接是 bundleName
   id = "com.yangqq.typing_english"
   # 业务包名（cjpm 约束①：toml 模块名必须等于源包名）

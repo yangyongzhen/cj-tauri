@@ -34,7 +34,7 @@ systems; the CLI itself runs from a bundled prebuilt executable when one is pres
 - **30 runnable example projects** in the repository (plus 4 HarmonyOS PC projects under
   `examples/ohos*` and 3 scaffold templates). Each example ships an unattended self-check; the
   repository includes ten ready-made Windows single-file example `.exe`s.
-- **Current test suite**: 357 framework unit tests, 23 CLI tests, 263 native C bridge self-check
+- **Current test suite**: 357 framework unit tests, 26 CLI tests, 263 native C bridge self-check
   assertions, plus scenario/E2E checks. See `scripts/test.sh` and `scripts/check-static.sh`.
 
 ## Requirements
@@ -119,11 +119,16 @@ myapp/
     └── ohos/                # HarmonyOS hap project (DevEco + build-hap.sh)
 ```
 
-Manifest fields include `[app]` (`id`, `name`, `version`, `package`, optional `icon`), `[[windows]]`,
+Manifest fields include `[app]` (`id`, `name`, `version`, `package`, optional `icon`, and optional
+`versionCode` / alias `version_code` for the HarmonyOS `AppScope/app.json5`), `[[windows]]`,
 `[assets]` (`root`, `page`), `[capabilities]` (`dir`), `[links]` (`desktop-linux`,
 `desktop-windows`, `ohos` link options), and `[ohos] permissions` (`[]` = no permission declared;
-omitted = template default). `[app] icon` points to a directory with `background.png`,
-`foreground.png` and `startIcon.png`, copied into the HarmonyOS skeleton by `sync ohos`.
+omitted = template default). `[app] versionCode` overrides the default derived from `version` as
+`major*1000000 + minor*10000 + patch*100` (1.0.0 → 1000000, 1.0.1 → 1000100), so `sync` and
+`check` share the same value instead of resetting manual increments. `[app] icon` points to a
+directory with `background.png`, `foreground.png` and `startIcon.png`, copied into the HarmonyOS
+skeleton by `sync ohos`; `sync ohos` also preserves an existing `targets/ohos/build-profile.json5`
+(signing configs are machine-local and never overwritten by the template).
 
 ## Single-file Windows packaging
 

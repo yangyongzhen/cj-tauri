@@ -729,6 +729,28 @@ func checkOhosIconFile(iconDir: String, fileName: String, dests: Array<String>, 
 }
 
 /**
+ * 拷贝 ohos 骨架模板并保留已存在的 build-profile.json5（issue #19）。
+ *
+ * 模板里的 build-profile.json5 是 `signingConfigs: []`；若每次 sync 都整体 copyTree，
+ * 用户已经配好的本机签名会瞬间清空，产物变 unsigned 且重签会换证书。该文件属于本机配置
+ * 而非清单派生内容：仅当目标不存在时写入模板，已存在则逐字节保留。
+ */
+func copyOhosSkeleton(tplDir: String, dst: String, v: TemplateVars): Int64 {
+    ensureDir(dst)
+    let profilePath = joinPath(dst, "build-profile.json5")
+    let hadProfile = exists(profilePath)
+    var savedProfile = ""
+    if (hadProfile) {
+        savedProfile = readText(profilePath)
+    }
+    let count = copyTree(tplDir, dst, v)
+    if (hadProfile) {
+        writeText(profilePath, savedProfile)
+    }
+    return count
+}
+
+/**
  * ohos 骨架派生：ohos-skeleton 模板整体拷渲染（静态物 + 默认图标）+ 清单派生文件覆盖 + 图标/rawfile 资产注入。
  * 幂等对齐 desktop：重跑覆盖生成物，rawfile 每次从 assets/ 全量重建。
  */
@@ -741,8 +763,7 @@ func syncOhos(m: Manifest, fwRoot: String): Int64 {
         case Some(tplDir) =>
             // 模板占位符取清单值：bundle=id、label=name；stdx 不参与（build-hap.sh 用 CANGJIE_STDX_OHOS）
             let v = TemplateVars(m.name, m.pkg, fwRoot, "", m.appId, m.name)
-            ensureDir("targets/ohos")
-            let count = copyTree(tplDir, "targets/ohos", v)
+            let count = copyOhosSkeleton(tplDir, "targets/ohos", v)
             // 4 个清单派生文件覆盖模板（check 的漂移检测复用同一批渲染器，二者必然一致）
             writeText("targets/ohos/AppScope/app.json5", m.renderOhosAppJson(cliVersion()))
             writeText("targets/ohos/entry/cjpm.toml", m.renderOhosEntryToml(fwRoot, cliVersion()))

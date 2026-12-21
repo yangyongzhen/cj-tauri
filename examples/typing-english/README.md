@@ -219,4 +219,5 @@ examples/typing-english/
   解决遮罩覆盖 HUD 导致退出按钮点不到的问题。
 - 取证：`.verify/english-101-report.png`（无头 Chrome 注入模拟桥打开举报弹层）。
 - 提审：版本 1.0.1 / versionCode 1000100 → packageId `2110481240221047168`，`release submit` accepted（预审中）。
-- 注意：`cj-tauri sync` 会把 `AppScope/app.json5` 的 `versionCode` 重置为 1000000，升版时需在构建前手工改。
+- 注意：旧版 `cj-tauri sync` 会把 `AppScope/app.json5` 的 `versionCode` 重置为 1000000；issue #18 修复后
+  `sync` 按 `[app] version` 派生（1.0.1 → 1000100），也可在清单用 `[app] versionCode = 1000100` 显式覆盖。

@@ -31,7 +31,7 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
 4. 跑不起来就如实说明（含「哪些平台未验证」），禁止把未验证说成通过。
 5. 单元测试为**渐进目标**：新增纯函数/解析器优先补 `cjpm test`；框架整体端到端仍以实机为准。
    仓颉侧测试放在 `src/tests/` 子包（`package cjTauri.tests`，可访问父包符号），入口是 `scripts/test.sh`；
-   当前 357 个用例（CLI 另有 23 个，`cd cli && cjpm test`）。C 桥的公共核心（`native/core/bridge_core.c`）另有一份**桩平台自检**
+   当前 357 个用例（CLI 另有 26 个，`cd cli && cjpm test`）。C 桥的公共核心（`native/core/bridge_core.c`）另有一份**桩平台自检**
    （`native/tests/test_bridge_core.c`，263 项断言，不依赖 SDK / 图形栈），入口是
    `scripts/test-bridge-core.sh`——`test.sh` 与 `check-static.sh` 都会跑它。
    `src/` 根只留框架源码——`cjpm` 不扫描顶层 `tests/` 目录，挪出去会静默变成 0 个用例。
@@ -185,6 +185,13 @@ ArkWeb 宿主住在应用侧、页面与能力清单是 hap 的 `rawfile` 真文
   **架构/工程决策的「为什么」见 `docs/设计决策记录.md`（ADR）**——做出或推翻一个长期决策（架构形态、
   安全语义、状态门槛、文档组织）时同轮更新对应条目，别把理由只留在会话里。
   该文件的口径：标题写结论不写话题、代价必须写真实成本（含已踩的坑）、只写本仓判断依据不点名外部项目。
+
+- **清单字段与 `sync ohos` 的覆盖边界（issue #18 / #19）**：`[app] versionCode`（兼容别名
+  `version_code`，1..2147483647）显式覆盖鸿蒙 `AppScope/app.json5` 的 versionCode；未写时按 `version`
+  派生 `major*1000000 + minor*10000 + patch*100`（1.0.0→1000000、1.0.1→1000100），`sync`/`check`
+  共用 `effectiveVersionCode()`，越界/非整数在清单校验拦截；`syncOhos` 拷贝 `ohos-skeleton` 时必须
+  保留已存在的 `targets/ohos/build-profile.json5`（本机签名 signingConfigs 不是清单派生内容，仅缺文件时
+  写模板默认）。对应 CLI 回归：`manifest_test.cj` / `sync_test.cj`。
 
 ## 3. 编码规范
 

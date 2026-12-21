@@ -161,3 +161,59 @@ func linksRejectsUnknownKey(): Unit {
     }
     @Expect(thrown)
 }
+
+private func vcApp(version: String, extra: String): String {
+    return "[app]\n" +
+        "  id = \"com.example.vc\"\n" +
+        "  name = \"vc\"\n" +
+        "  version = \"" + version + "\"\n" +
+        "  package = \"vc\"\n" + extra
+}
+
+/** issue #18：versionCode 可由 version 派生，并可由 [app] versionCode / version_code 显式覆盖 */
+@Test
+func versionCodeDerivedFromVersionAndExplicitOverride(): Unit {
+    let m100 = Manifest.fromToml(vcApp("1.0.0", ""), "test")
+    @Expect(m100.validate().size == 0)
+    @Expect(m100.effectiveVersionCode() == 1000000)
+    @Expect(m100.renderOhosAppJson("2.4.9").contains("\"versionCode\": 1000000,"))
+
+    let m101 = Manifest.fromToml(vcApp("1.0.1", ""), "test")
+    @Expect(m101.validate().size == 0)
+    @Expect(m101.effectiveVersionCode() == 1000100)
+    @Expect(m101.renderOhosAppJson("2.4.9").contains("\"versionCode\": 1000100,"))
+
+    let explicit = Manifest.fromToml(vcApp("1.0.0", "  versionCode = 1000150\n"), "test")
+    @Expect(explicit.appVersionCodeExplicit)
+    @Expect(explicit.validate().size == 0)
+    @Expect(explicit.effectiveVersionCode() == 1000150)
+    @Expect(explicit.renderOhosAppJson("2.4.9").contains("\"versionCode\": 1000150,"))
+
+    // 兼容别名 version_code 与 canonical 等价
+    let alias = Manifest.fromToml(vcApp("1.0.0", "  version_code = 1000200\n"), "test")
+    @Expect(alias.appVersionCodeExplicit)
+    @Expect(alias.validate().size == 0)
+    @Expect(alias.effectiveVersionCode() == 1000200)
+    @Expect(alias.renderOhosAppJson("2.4.9").contains("\"versionCode\": 1000200,"))
+    @Expect(versionCodeFromVersion("1.2.3") == 1020300)
+}
+
+/** issue #18：显式 versionCode 越界/非整数与 version 派生越界必须在 validate 拦下 */
+@Test
+func versionCodeRejectsOutOfRangeOrMalformed(): Unit {
+    let zero = Manifest.fromToml(vcApp("1.0.0", "  versionCode = 0\n"), "test")
+    @Expect(linksHasErr(zero.validate(), "versionCode"))
+    let neg = Manifest.fromToml(vcApp("1.0.0", "  versionCode = -5\n"), "test")
+    @Expect(linksHasErr(neg.validate(), "versionCode"))
+    let big = Manifest.fromToml(vcApp("1.0.0", "  versionCode = 2147483648\n"), "test")
+    @Expect(linksHasErr(big.validate(), "versionCode"))
+    let hugeVersion = Manifest.fromToml(vcApp("9999.0.0", ""), "test")
+    @Expect(linksHasErr(hugeVersion.validate(), "versionCode"))
+    var malformed = false
+    try {
+        let _ = Manifest.fromToml(vcApp("1.0.0", "  versionCode = \"1000100\"\n"), "test")
+    } catch (e: Exception) {
+        malformed = true
+    }
+    @Expect(malformed)
+}

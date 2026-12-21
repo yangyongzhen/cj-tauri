@@ -373,7 +373,7 @@ atomcode plugin install cj-tauri-skills@cj-tauri-skills
 - ✅ 宿主能力位：菜单 / **托盘** / **全局快捷键** / 文件拖入 / 通知——Windows（WebView2）与
   Linux（WebKitGTK）双实现、`system:host` 如实上报；「最小化到托盘」是宿主基元（`minimizeToTray`，
   没装托盘就如实降级为普通最小化）
-- ✅ 工程化：357 个单元测试 + 23 个 CLI 测试 + 免 SDK 静态门禁（CI 跑的就是它）+ 示例无人值守自检
+- ✅ 工程化：357 个单元测试 + 26 个 CLI 测试 + 免 SDK 静态门禁（CI 跑的就是它）+ 示例无人值守自检
 - ✅ 鸿蒙 PC（ArkWeb，2in1 桌面窗）：页面 `system:version` 往返、多窗口 label 路由、`music` / `movie` 两个示例
   真机闭环，`cj-tauri create --template ohos` 直接生成可直接编 hap 的工程
 - 🔜 鸿蒙宿主其余能力位（菜单已真机取证；托盘 / 快捷键 / 拖放 / 通知仍如实报 0，对话框不占能力位走应用侧 overlay）、macOS WebView、更多官方插件

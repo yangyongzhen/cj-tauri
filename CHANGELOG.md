@@ -16,7 +16,7 @@
   stdx 目录形态（必须 `<包>/<三元组>/static/stdx` 或 `dynamic/stdx`，不是包根）、路径版本 ≥1.2.1.1、
   与 SDK 同代配套以及实际存在 `libstdx.encoding.json.*` 库；`--fix` 定位可用 stdx 候选并汇总可复制的
   `export/setx`、Linux 依赖 `apt-get` 等修复命令（**不擅自改父 shell / 系统包**）；Windows 增加 mingw gcc
-  与 WebView2 Runtime 检查；Linux 图形栈提示改为可直接执行的命令。新增 4 项单测（CLI 共 23 项）。
+  与 WebView2 Runtime 检查；Linux 图形栈提示改为可直接执行的命令。新增 4 项单测（CLI 共 26 项）。
 - **Release 一键闭环**：`.github/workflows/release.yml` 在 tag / 脚本变更 / 手动 dispatch 时构建 npm tgz、
   提取 `prebuilt/linux-x64` 与 `prebuilt/win32-x64/cj-tauri.exe`、生成 `SHA256SUMS.txt` 与 CHANGELOG 同版本段
   notes，自动创建/更新 GitHub Release；`scripts/atomgit-release.sh` 走 AtomGit `releases` → `upload_url` → PUT
@@ -29,7 +29,7 @@
   路由、能力位、菜单、声明式对话框、剪贴板权限边界、`icon`/`permissions` 派生、串口降级、既有
   `scripts/e2e/test-ohos-capabilities.sh` 全插件探针与证据口径；真机项不得以 Linux/E2E 代替）。
 - **文档一致性门禁**：`scripts/check-docs.sh`（接入 `check-static.sh`）校验根 README（中/英）、`npm/README.md`、
-  `docs/使用文档.md`、官网的 SDK 1.2.1+/stdx 1.2.1.1 前置口径、测试计数（框架 357 / CLI 23）、
+  `docs/使用文档.md`、官网的 SDK 1.2.1+/stdx 1.2.1.1 前置口径、测试计数（框架 357 / CLI 26）、
   npm 当前版本与 14 个官方插件口径，防 npm 页介绍停在 2.1.3 这类漂移。
 
 ### Changed
@@ -41,6 +41,12 @@
   两个示例旧的 `run.bat` 与旧目录布局的单文件打包命令未随迁，单文件打包改用 `--manifest <工程根>`。
 
 ### Fixed
+- **issue #18：鸿蒙 `versionCode` 不再写死 1000000**：`[app] versionCode`（兼容别名 `version_code`，
+  1..2147483647）显式覆盖 `targets/ohos/AppScope/app.json5` 的 versionCode；未写时由 `version` 按
+  `major*1000000 + minor*10000 + patch*100` 派生（1.0.0→1000000、1.0.1→1000100）。`sync` 与 `check`
+  共用 `effectiveVersionCode()`，升版本或显式覆盖都能通过漂移检查；越界/非整数在清单校验报错。
+- **issue #19：`sync ohos` 不再覆盖已配置的签名**：拷贝 `ohos-skeleton` 时保留已存在的
+  `targets/ohos/build-profile.json5`（`signingConfigs` 等本机配置逐字节不变），仅在文件缺失时写模板默认。
 - `findRuntimeLibDir` 优先宿主平台+架构并排除 `ohos` 交叉目录（此前 SDK 同装 `linux_ohos_aarch64_cjnative`
   时 doctor 误选它并报假的 `LD_LIBRARY_PATH` 告警）。
 - `scripts/release-assets.sh` 在 `pipefail` 下用临时清单查 tar 条目，避免 `tar | grep -q` 的 SIGPIPE 把

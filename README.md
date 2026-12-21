@@ -142,8 +142,10 @@ core vs ≈4,600 — see [Ionic与cj-tauri-桥接层对比.md](docs/Ionic与cj-t
 - **Batteries-included scaffolding** — `cj-tauri create/dev/build/run/info/doctor`; capability
   manifests, the Windows GUI subsystem and cross-platform link flags are handled for you, and
   `doctor` prints what is missing line by line — the first thing to run on a new machine.
-- **Manifest fields + single-file packer** — `[app] icon` (background/foreground/startIcon) and
-  `[ohos] permissions` derive the HarmonyOS skeleton; `pack-win-single.sh` / `winbuild.sh
+- **Manifest fields + single-file packer** — `[app] icon` (background/foreground/startIcon),
+  `[app] versionCode` / `version_code` (default derived from `version` as
+  `major*1000000 + minor*10000 + patch*100`) and `[ohos] permissions` derive the HarmonyOS skeleton;
+  `sync ohos` preserves an existing `build-profile.json5` signing config; `pack-win-single.sh` / `winbuild.sh
   --manifest <project>` build `cj-tauri.toml` projects into one exe without copying business
   source, and auto-convert GCC-LTO `.a` archives (gcc -r + PE `.pdata` post-fix) for static links.
 
@@ -377,7 +379,7 @@ asserted screenshots), `cj-tauri-troubleshoot` (field-tested pitfall quick refer
   implemented on both Windows and Linux and reported honestly by `system:host`; "minimize to tray"
   is a host primitive (`minimizeToTray`) that degrades to a plain minimize with one stderr line when
   no tray is available
-- ✅ Engineering: 357 unit tests + 23 CLI tests + SDK-free static gates (what CI runs) + unattended example self-checks
+- ✅ Engineering: 357 unit tests + 26 CLI tests + SDK-free static gates (what CI runs) + unattended example self-checks
 - ✅ HarmonyOS PC (ArkWeb, 2in1): page-side `system:version` round trip, multi-window label routing,
   `music` / `movie` examples closed-loop on device; `cj-tauri create --template ohos` generates a
   project that builds into an installable hap

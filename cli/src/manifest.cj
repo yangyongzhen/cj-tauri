@@ -891,7 +891,18 @@ public class Manifest {
             "        // 沙箱准备、rawfile 材化、框架装配都在 startApp 里完成（L0 胶水，见 app_host.cj）。\n" +
             "        let filesDir = \"" + "$" + "{this.context.filesDir}\"\n" +
             "        let rm = this.context.resourceManager\n" +
-            "        let _ = spawn { startApp(filesDir, rm) }\n" +
+            "        let abilityCtx = this.context\n" +
+            "        let _ = spawn {\n" +
+            "            startApp(filesDir, rm)\n" +
+            "            // 框架 run() 因 quit() 返回后要真的收掉 Ability：鸿蒙上窗口归 Ability 管，\n" +
+            "            // 不 terminateSelf 窗口会留在屏幕上（表现就是「退出按钮点了没反应」）。\n" +
+            "            Hilog.info(1, \"CjTauri\", \"startApp returned -> terminateSelf\")\n" +
+            "            try {\n" +
+            "                abilityCtx.terminateSelf()\n" +
+            "            } catch (e: Exception) {\n" +
+            "                Hilog.info(1, \"CjTauri\", \"terminateSelf failed: " + "$" + "{e}\")\n" +
+            "            }\n" +
+            "        }\n" +
             "    }\n" +
             "\n" +
             "    public override func onWindowStageCreate(windowStage: WindowStage): Unit {\n" +

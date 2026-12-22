@@ -46,7 +46,18 @@ class MainAbility <: UIAbility {
         }
 
         // 3) run() 会阻塞到 quit()，只能在非 UI 线程上跑——UI 线程要留给 ArkUI 建树。
-        let _ = spawn { startTauriApp("{{APP_LABEL}}", pageHtml, capsJson) }
+        let abilityCtx = this.context
+        let _ = spawn {
+            startTauriApp("{{APP_LABEL}}", pageHtml, capsJson)
+            // 框架 run() 因 quit() 返回后要真的收掉 Ability：鸿蒙上窗口归 Ability 管，
+            // 不 terminateSelf 窗口会留在屏幕上（表现就是「退出按钮点了没反应」）。
+            Hilog.info(1, "CjTauri", "startTauriApp returned -> terminateSelf")
+            try {
+                abilityCtx.terminateSelf()
+            } catch (e: Exception) {
+                Hilog.info(1, "CjTauri", "terminateSelf failed: ${e}")
+            }
+        }
 
         match (launchParam.launchReason) {
             case LaunchReason.StartAbility => Hilog.info(1, "CjTauri", "START_ABILITY")

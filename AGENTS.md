@@ -3,7 +3,7 @@
 > 本文件是**精简开发契约**（每次会话自动注入，保持短小）。详细踩坑与历史按需查：
 > `skills/cj-tauri-troubleshoot/SKILL.md`（速查表）、`docs/使用文档.md`、`docs/鸿蒙ArkWeb接入踩坑.md`、
 > `docs/设计决策记录.md`、`docs/进度记录.md`、`docs/会话交接.md`；旧版逐条坑见 git 历史。
-> 当前版本 **2.4.10**；改代码前先读 §1、§2，行为变更同步 `CHANGELOG.md`。
+> 当前版本 **2.4.11**；改代码前先读 §1、§2，行为变更同步 `CHANGELOG.md`。
 
 ## 0. 项目定位
 
@@ -175,7 +175,7 @@
 
 ## 6. 版本与发版
 
-- 语义化版本：1.0.0 起对外 API 稳定承诺——不兼容变更进主版本、新能力进次版本、修复进末位；当前 **2.4.10**。
+- 语义化版本：1.0.0 起对外 API 稳定承诺——不兼容变更进主版本、新能力进次版本、修复进末位；当前 **2.4.11**。
 - 必须同步的**六个位置**（`bash scripts/check-version.sh` 校验，权威目标为 `CHANGELOG.md` 顶部已发版段）：
   1. `cjpm.toml` 的 `version`
   2. `cli/cjpm.toml` 的 `version` 与 `cli/src/project.cj` 的 `cliVersion()`

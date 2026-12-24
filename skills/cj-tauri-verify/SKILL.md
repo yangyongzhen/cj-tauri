@@ -26,7 +26,15 @@ description: cj-tauri 应用的实机验证与取证：构建、运行、按桥 
 
 ```bash
 cjpm build                    # 框架根；涉及 CLI 再 cd cli && cjpm build；涉及示例各跑各的
+bash scripts/test.sh          # 框架 357 项
+(cd cli && cjpm test)         # CLI 26 项（改 CLI 时）
+bash scripts/check-static.sh  # 静态门禁（含 check-docs.sh、桥自检、Windows 脚本 ASCII、官网/E2E 证据）
 ```
+
+发版前另跑 `bash scripts/check-version.sh`；Windows 单文件 exe 冒烟由 `scripts/windows-smoke.ps1`
+（`.github/workflows/windows-smoke.yml`，`windows-latest`）运行；鸿蒙真机发布前按
+`docs/ohos-device-regression.md` 的 P0 清单执行（`scripts/e2e/test-ohos-capabilities.sh`），
+真机项不能以 Linux/Xvfb E2E 代替，未验项如实标注。
 
 本机环境（Linux 参考形，换机器按实际 SDK 路径调）：
 
@@ -41,13 +49,14 @@ $CANGJIE_HOME/runtime/lib/linux_x86_64_cjnative:$CANGJIE_HOME/third_party/llvm/l
 **手头没有 Windows 机器也能出 Windows 交付物**（交叉编，2026-11-06 起是主力路径之一）：
 
 ```bash
-bash scripts/winbuild.sh examples/<示例>     # 缺省 examples/ai-chat
+bash scripts/winbuild.sh --manifest <统一工程根> [输出目录]   # 新形态/统一清单工程（typing-* 等）
+bash scripts/winbuild.sh examples/<旧形态示例>               # 旧形态示例仍支持位置参数
 ```
 
-产物落 `examples/<示例>/dist-single/<名>.exe`，与 Windows 本机的 `scripts/pack-win-single.sh` 可直接互换。
-前置三样都齐了才编得动：`gcc-mingw-w64-x86-64`；WebView2 SDK（`$WEBVIEW2_SDK_ROOT`，
-`native/webview2/` 里要那份 Loader.dll）；stdx 的 **windows static** 包（`$WINDOWS_STDX`，
-**版本必须与 cjc 配套**——cjc 1.2.0 配 stdx 1.0.5.1 能编能链、真机启动即崩）。
+产物落输出目录 / `examples/<示例>/dist-single/<名>.exe`，与 Windows 本机的 `scripts/pack-win-single.sh` 可直接互换。
+前置三样都齐了才编得动：`gcc-mingw-w64-x86-64`（或 Windows llvm-mingw）；WebView2 SDK
+（`$WEBVIEW2_SDK_ROOT`，`native/webview2/` 里要那份 Loader.dll）；stdx 的 **windows static 1.2.1.1** 包
+（`$WINDOWS_STDX`，**与 cjc 1.2.1+ 配套**——跨代混配能编能链、真机启动即崩）。
 **交叉编出来的只有构造证据**（GUI 子系统 / 导入表只有系统 DLL / `.rsrc` 节嵌了 loader），
 「真机跑通」必须在 Windows 上另验并如实标注，别把 build success 与「产物存在」当运行通过。
 

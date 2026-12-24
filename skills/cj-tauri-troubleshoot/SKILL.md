@@ -16,7 +16,7 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | 症状 / 写法 | 原因与修法 |
 |---|---|
 | `cjc: command not found` / 原生进程退出码 127 且无输出 | 环境没配齐：cjc 在 SDK `bin`，cjpm 在 `tools/bin`；Linux 运行时 .so 还要 `LD_LIBRARY_PATH` 含 `runtime/lib/<平台>`——**先跑 `cj-tauri-env` skill 的一键检测**，缺哪样补哪样 |
-| `root package ... imports package 'stdx...' but the dependency info is missing` | `CANGJIE_STDX` 指错了：必须指 `<stdx>/<三元组>/dynamic/stdx`（动态库目录，不是包根）；`create` 能成功、到生成工程 build 才炸，极具迷惑性 |
+| `root package ... imports package 'stdx...' but the dependency info is missing` | `CANGJIE_STDX` 指错了：按链接形态指 `<stdx>/<三元组>/static/stdx`（常规静态产物）或 `dynamic/stdx`（`--dynamic-std`），**不能指包根**；脚本里先 `export` 再构建；`create` 能成功、到生成工程 build 才炸，极具迷惑性 |
 | Windows 上没有 / 不想装 Visual Studio | 不需要 MSVC：C 桥用 **llvm-mingw**（免安装，解压即用，安装见 `cj-tauri-env` skill）；GitHub 下载慢/连不上就走清华镜像 <https://mirrors.tuna.tsinghua.edu.cn/qt/development_releases/prebuilt/mingw_64/>（挑 `ucrt` + `x86_64` 那份，镜像版本可能滞后官方） |
 | 注释永不闭合、报莫名错误 | 块注释里出现 `/*` 开嵌套注释；路径通配（如 `*.json`）改写或换行注释 |
 | `error: expected '#' or '"' in raw string` | `#` 不是注释符（是 raw string 前缀）；行注释一律 `//` |
@@ -30,8 +30,8 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | `ld.lld: undefined symbol: cjTauri:cj_bridge_*` | 子包（单测）调不了框架的 `foreign func`；在框架包内包一层可跨包函数 |
 | 静态链 GCC-LTO 编译的 C 静态库（如 CycloneDDS `libddsc.a`）：**链接成功是假象**，运行期一调即 1 核空转、不开端口；只用 `gcc -r` 不等价，单文件异常展开还会 `UnwindCode is invalid`（0x40000015） | ld.lld 读不了 GIMPLE IR，链进去的是中间码桩。落法：打包器（`pack-win-single.sh` / `winbuild.sh`）对 `[links] desktop-windows` 或 `CJ_SINGLE_LINK_OPTION` 里含 `__gnu_lto_slim` 的 `.a` 自动 `gcc -O2 -r -nostdlib --whole-archive` 转纯机器码 `.o`（`nm` 符号全 `T`），并在链接后自动编译跑 `scripts/lib/fix_pe_pdata.c` 清理/排序 `.pdata`、注册异常/资源目录（issue #17，2026-12-18 修复；dds `libddsc.a` 实打 17M exe 验证） |
 | `undefined reference to cjTauri.plugins.<插件>:…` | **先 `cjpm clean`**：增量缓存里的旧链接列表没带上新 import 的插件库，clean 后同一条构建即链上、`cjpm.toml` 一行不用改；别一上来就抄别的示例补 `-l` |
-| 运行期 `undefined symbol: stdx.net.tls:TlsException.ti`（或其它 `stdx.*:*.ti`），看着像链接错误 | **示例产物陈旧 + stdx 版本错配**：产物是旧 stdx 编的、运行时加载了新 stdx（实测 `TlsException` 在 1.0.5.1 有导出、1.2.0.1 已移除）。判据 `nm -D --defined-only <stdx>/dynamic/stdx/libstdx.net.tls.so \| grep -c TlsException` 两版各数一次。落法：换过 stdx 版本后示例必须 `cjpm clean` 重编——E2E 里「产物在就不重编」的省时闸门会把版本错配伪装成符号问题 |
-| Windows 单文件包双击「没反应」、窗口不出现，而构建一切正常 | **windows stdx 与 cjc 主次版本不配套**（混配能编能链、真机启动即崩），叠上 GUI 子系统双击时 stderr 无效 ⇒ 零日志、无从下手。判据：构建首行 `[winbuild] cjc 1.2.0 + windows stdx 1.2.0.1` 两边主次版本必须相同（`scripts/winbuild.sh` 已加守卫）；先打 `CJ_WINBUILD_CONSOLE=1` 的 console 版看现场，别先怀疑 WebView2 / 杀软 |
+| 运行期 `undefined symbol: stdx.net.tls:TlsException.ti`（或其它 `stdx.*:*.ti`），看着像链接错误 | **示例产物陈旧 + stdx 版本错配**：产物是旧 stdx 编的、运行时加载了新 stdx（历史实测：`TlsException` 在 stdx 1.0.5.1 有导出、1.2.0.1 已移除；当前要求 SDK 1.2.1+ 与 stdx 1.2.1.1 配套）。判据 `nm -D --defined-only <stdx>/dynamic/stdx/libstdx.net.tls.so \| grep -c TlsException` 两版各数一次。落法：换过 stdx 版本后示例必须 `cjpm clean` 重编——E2E 里「产物在就不重编」的省时闸门会把版本错配伪装成符号问题 |
+| Windows 单文件包双击「没反应」、窗口不出现，而构建一切正常 | **windows stdx 与 cjc 主次版本不配套**（混配能编能链、真机启动即崩），叠上 GUI 子系统双击时 stderr 无效 ⇒ 零日志、无从下手。判据：构建首行 `[winbuild] cjc 1.2.1 + windows stdx 1.2.1.1` 两边主次版本必须相同（当前要求 SDK 1.2.1+ / stdx 1.2.1.1；`scripts/winbuild.sh` 已加守卫）；先打 `CJ_WINBUILD_CONSOLE=1` 的 console 版看现场，别先怀疑 WebView2 / 杀软 |
 | 只删了 `incremental-cache.json` 后，下次 build 抛 `DataModelException: This data is not DataModelSeq` 且**退出码仍是 0**、产物没刷新 | cjpm 的增量缓存**不止一个文件**，只删一个留下损坏的依赖缓存（栈在 `loadDepIncrementalCache`）。要清就 `cjpm clean`（安全：`libcjtbridge.so` 在 `native/` 根不在 `target/`）；判据看产物 mtime，别看退出码 |
 | `stdx.net.http` 报 TLS must be configured | `ClientBuilder().tlsConfig(TlsClientConfig())` 必须显式配 |
 | `readToEnd(resp.body)` 编译不过 | 它要求 `Seekable`；自己按块读（`ByteBuffer.write` + `body.read(chunk)`） |
@@ -88,7 +88,7 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | 症状 | 原因与修法 |
 |---|---|
 | 后装配的窗口收不到自己的事件 | 静态单槽被覆盖；宿主级回调一律**按句柄路由**（报文自带 label 的消息回调才可用单槽） |
-| 第二扇窗的对话框在**别人窗口里弹出来**，自己那个从不出现，页面却显示 `confirmed=true` | 插件在 `setup()` 里固定了 `app.webviewHost()`（只代表默认窗），所有窗的 `dialog:*` 排进同一个队列。判据看 `dialog take` 的 `id` 是否**各宿主独立从 1 起**。落法：`attachHostResolver({ label => app.hostOf(label) })` + 命令实现多收 `ipc`（解析器在场而窗口未登记就抛错，别回落单槽）。`clipboard` / `notification` 仍是固定宿主，用前先问「是否只在默认窗可用」 |
+| 第二扇窗的对话框在**别人窗口里弹出来**，自己那个从不出现，页面却显示 `confirmed=true` | 插件在 `setup()` 里固定了 `app.webviewHost()`（只代表默认窗），所有窗的 `dialog:*` 排进同一个队列。判据看 `dialog take` 的 `id` 是否**各宿主独立从 1 起**。落法：`attachHostResolver({ label => app.hostOf(label) })` + 命令实现多收 `ipc`（解析器在场而窗口未登记就抛错，别回落单槽）。`dialog` / `clipboard` / `notification` 三个插件均已接入该解析器（2026-10-21）；新增插件照同一模式，解析器在场而窗口未登记就抛错、别回落单槽 |
 | 新增宿主回调后 C 侧签名不对 | `cj_on_*_fn` 首参必须 `struct cj_host *`（回调要自带身份） |
 | 改了 C 桥导出后链接炸一串 undefined reference | 桥是本地产物不入库；先 `bash native/build_linux.sh`（或 `native\build_win.bat`）重建再构建/测试 |
 
@@ -97,11 +97,11 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | 症状 / 写法 | 原因与修法 |
 |---|---|
 | `@When` 的鸿蒙条件写什么 | `os` 取值**就是 `"Linux"`**、`arch` **不可用**（桌面 aarch64 Linux 同值，用它门禁会把有 C 桥的桌面平台一起摘掉）；唯一可靠判据是 **`env`**（`aarch64-linux-ohos` → `"ohos"`，桌面 → `"gnu"`）。一律写 `@When[env == "ohos"]` / `@When[env != "ohos"]` |
-| 应用一启动就 SIGSEGV / 白屏秒退，hilog 里连 `AbilityStage.onCreate` 都没有 | 先查 `llvm-nm -D --undefined-only <模块.so> \| grep cj_bridge`——核心包**不带 `@When` 的 `foreign func`** 在无桥平台上留成未解析符号，模块加载期直接崩（编译期不报）。落法：FFI 声明与薄包装同口径 `@When[env != "ohos"]`，并为无桥平台写如实降级（返回 false/空串 + 一行 stderr），别假装成功 |
+| 应用一启动就 SIGSEGV / 白屏秒退，hilog 里连 `AbilityStage.onCreate` 都没有 | 先查 `llvm-objdump -T <模块.so> \| grep cj_bridge`（本机 SDK 可能没有 `llvm-nm`；先 `llvm-objdump -h` 确认工具能读文件）——核心包**不带 `@When` 的 `foreign func`** 在无桥平台上留成未解析符号，模块加载期直接崩（编译期不报）。落法：FFI 声明与薄包装同口径 `@When[env != "ohos"]`，并为无桥平台写如实降级（返回 false/空串 + 一行 stderr），别假装成功 |
 | 框架包一引用 ArkUI 就启动即崩 | `@Component` / `Web` / `javaScriptProxy` 属**应用侧**——框架包（独立编译单元）引用 `kit.ArkUI` 后合并进应用动态库，包初始化链跳坏地址。框架只导出 ArkUI-free 的桥接函数 |
 | 页面拉原生数据拿到 `null`（参数进得去、`methodList` 枚举也对） | `javaScriptProxy` 的**返回值传不回页面**，是平台限制不是写法错。取数模型改成「原生推」：页面 `setInterval` 发心跳，原生在回调里 `runJavaScript` 推出去 |
-| `eprintln` 的日志在设备上看不到 | `eprintln` 不进 hilog，框架 stderr 全不可见。框架自 2.3.0（**未发布**，见 CHANGELOG `[Unreleased]`；2.2.0 及以前框架诊断只有 stderr）起把自身诊断收到 `logd`（桌面 stderr / 鸿蒙 hilog，tag **`cj-tauri`**），应用自己的日志仍写 `Hilog.info`（tag `CjTauri`）——排「命令为什么没执行」看前者。hilog 缓冲会滚掉启动瞬间的行，取证必须**流式**（先起 `hdc shell hilog > f` 再启动应用）。自己接 hilog 三件套：入口模块 link-option 补 `-lhilog_ndk.z`（否则模块加载期就崩）、正文走 `%{public}s` + 一个实参（裸 `%s` 会打成 `<private>`）、超长行按 UTF-8 边界分条（单条有长度上限） |
-| 「改了没变化」/ 对照实验失真 | hvigor 的 `CompileCangjie` 与框架侧 cjpm **各有一份增量缓存**，只清一边时旧 `.so` 被喂回来。重编前 `rm -rf entry/build` + 清框架 `target/`；判据看产物（`.so` 尺寸 / `llvm-nm` 符号数），不看 `build success` |
+| `eprintln` 的日志在设备上看不到 | `eprintln` 不进 hilog，框架 stderr 全不可见。框架自 2.3.x 起（当前 2.4.10）已把自身诊断统一收到 `logd`（桌面 stderr / 鸿蒙 hilog，tag **`cj-tauri`**），应用自己的日志仍写 `Hilog.info`（tag `CjTauri`）——排「命令为什么没执行」看前者。hilog 缓冲会滚掉启动瞬间的行，取证必须**流式**（先起 `hdc shell hilog > f` 再启动应用）。自己接 hilog 三件套：入口模块 link-option 补 `-lhilog_ndk.z`（否则模块加载期就崩）、正文走 `%{public}s` + 一个实参（裸 `%s` 会打成 `<private>`）、超长行按 UTF-8 边界分条（单条有长度上限） |
+| 「改了没变化」/ 对照实验失真 | hvigor 的 `CompileCangjie` 与框架侧 cjpm **各有一份增量缓存**，只清一边时旧 `.so` 被喂回来。重编前 `rm -rf entry/build` + 清框架 `target/`；判据看产物（`.so` 尺寸 / `llvm-objdump -T` 符号数），不看 `build success` |
 | 声明了权限却装不上包（`code:9568289 install failed`） | 权限位先查 `grantMode`/`availableLevel`（`hdc shell "atm dump -d -p <权限>"`）：`USER_GRANT` 要求 module.json5 带 `reason` + `usedScene`，`SYSTEM_BASIC` 还要签名 profile 带 ACL——**这类权限写进骨架等于让所有生成的工程装不上**，如实降级返回 None 才是诚实落法 |
 | 调了系统原生 C API 却启动即 SIGSEGV | 查 `readelf -d <模块.so> \| grep <库>`：`foreign func` 直连后产物里留着一堆 `U OH_*` 而 `DT_NEEDED` 里没有那个库 = 模块加载期解析不到符号。链接开关要写在**入口模块**的 `cjpm.toml`（`output-type = "dynamic"`，最终链接在那儿）——鸿蒙工程的 entry `cjpm.toml` 是**生成物**，改模板没用，**必须改生成器**（两个 arch 段都要）。设备侧查库用 `hdc shell stat -L <路径>`，`ls /system/lib64` 是 Permission denied 别读成「没有这个库」 |
 | PC 上窗口是竖屏窄窗、页面响应式救不了 | 先看 `deviceTypes`：只写 `phone`/`tablet` 时系统按手机应用给竖窗；桌面形态要写 `2in1`，且仓颉构建插件默认限制 phone/tablet，放行开关是 `entry/build-profile.json5` 的 `cangjieOptions.checkDeviceTypes = false` |
@@ -114,7 +114,7 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 | 文件管理器「打开方式」能拉起应用，`FileIo.open(uri)` 却报 `13900012` | 纯仓颉 hap **读不了别人授权的文件**，三条路全堵：uri 的授权位没被用上（hilog `FILE-FS: Failed to open OpenFileByPath error -13`）、SDK 没有 `ohos.file.picker` 绑定、`FileIo.access(path)` 回 `true` 也不代表可读。别实现、别往骨架里加权限位，如实报「暂不支持」等官方能力。两个假线索：不是百分号编码问题、也不是文件不存在（应用视图 `Documents` ≠ 设备真路径 `Docs`） |
 | 鸿蒙 PC 上串口打不开、`/dev/ttyUSB*` 不存在 | **先归因镜像缺驱动，别归因硬件**：`ls /dev`、`ls /sys/bus/usb/devices`、`ls /system/lib64` 一律 Permission denied——目录被拒不等于节点不存在，逐路径 `stat -L` 才可信；唯一能用完的枚举通道是 `hidumper -s UsbService -a 'usb_host -a'`。插拔前后读数变了（xHCI 根集线器 + hub + HID）却一个串口类设备（clazz `0x0a` CDC-ACM / `0xff` 厂商自定义）都没有，hilog 写着 `load libusbhost_acm.z.so failed, errno=2` ⇒ 镜像是真的没驱动库，任何应用都打不开。Windows 侧同理：CH340/CP210x/FTDI 驱动**不自带**，缺驱动的形状也是「端口(COM 和 LPT)里什么都没有」+「其他设备」一个感叹号 |
 | `cj-tauri sign` 报「设备 UDID：（取不到）… 设备没连？」而设备明明连着 | **`hdc` 不在 PATH**：`sign` 体检靠 PATH 找 `hdc`，DevEco 装在非默认位置（实测 `D:\oh\DevEcoStudio`）且没把 `<DevEco>/sdk/default/openharmony/toolchains` 加进 PATH 时就是这个形状，结论会把人往「线坏了」方向带。判据：`which hdc` 为空 = 就是它。落法：把该 toolchains 目录加进 PATH 再跑，同一条命令立刻给出真实 UDID 与「含/不含本机」的材料判定（上游 issue #11 会改成直接说「找不到 hdc」而不是「设备没连」） |
-| `cj-tauri sync ohos` 之后打包出来是 `entry-default-unsigned.hap`（`SignHap` 只花 2 ms，装不进设备） | **`sync` 按模板重写了 `build-profile.json5`**，把 `sign --auto` 写回的 `signingConfigs` 清空了；更坑的是**材料已存在时再跑 `sign --auto` 会停在 ⑥**——不打印 ⑦「已写回 signingConfigs」、也不报错（p12 口令是上一次随机生成、只在当时存在过，写回要的密文拼不出来，于是静默跳过）。落法：顺序固定 **`sync` → `sign --auto`（口令不可知时加 `--newKeys` 重生成）→ `build`，签完不要再 sync**；判据看产物名是 `-signed.hap`、`SignHap` 耗时以秒计——只有 `build-hap.sh` 末尾那句「这是未签名包」会在最后提醒你 |
+| `cj-tauri sync ohos` 之后打包出来是 `entry-default-unsigned.hap`（`SignHap` 只花 2 ms，装不进设备） | **旧版（≤2.4.9，issue #19 修复前）`sync` 按模板重写了 `build-profile.json5`**，把 `sign --auto` 写回的 `signingConfigs` 清空；**2.4.10 起 `sync ohos` 保留已存在的 `build-profile.json5`**（仅缺失时写模板默认），可先 `sync` 再签名/构建。仍出现 unsigned 时先查 `signingConfigs` 是否为空、`--auto` 是否停在 ⑥（材料已存在但 p12 口令不可知时会静默跳过写回，可 `--newKeys` 重生成，但换密钥会让系统视为不同来源、覆盖安装后可能清数据，见上一行）；判据看产物名是 `-signed.hap`、`SignHap` 耗时以秒计 |
 
 ### C 桥 / 宿主层（改 `native/*.c` 时）
 
@@ -177,6 +177,6 @@ description: cj-tauri / 仓颉开发的踩坑速查：编译报错、三引号�
 
 ## 规则
 
-- 修完一个坑，把「症状 → 原因 → 修法」沉淀回本 skill 或项目 `AGENTS.md` §4（见 `cj-tauri-contribute`）；
+- 修完一个坑，把「症状 → 原因 → 修法」沉淀回本 skill 速查表或对应 docs；只有跨场景红线才更新 `AGENTS.md` §4（该文件保持精简，见 `cj-tauri-contribute`）；
 - 平台标识不要发明未验证的（没跑过 macOS 就别写 `@When[os == "macOS"]`）；
 - 上面每一条都在真实项目里踩过并验证过修法；与你的症状不完全相同时，先读项目 `AGENTS.md` 再判断。

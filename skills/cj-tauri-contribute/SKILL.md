@@ -5,7 +5,7 @@ description: 向 cj-tauri 仓库回贡献：把使用中遇到的问题、修法
 
 ## 何时使用
 
-- 使用 cj-tauri 或其 skills 时**踩到了新坑**（本 skill 与 `AGENTS.md` §4 都没记的）
+- 使用 cj-tauri 或其 skills 时**踩到了新坑**（本 skill、`skills/cj-tauri-troubleshoot/SKILL.md` 与对应 docs 都没记的）
 - 修好了一个 bug、加了新能力、写了新示例/新 skill，想回馈给项目
 - 用户说「提个 issue」「提个 PR」「反馈给上游」「沉淀下来」
 
@@ -33,23 +33,26 @@ description: 向 cj-tauri 仓库回贡献：把使用中遇到的问题、修法
 1. fork 仓库（AtomGit 网页或 `atomgit_repo` action=fork），克隆到本地；
 2. 建分支，一次提交只做一件事；改动面遵守 `AGENTS.md` §2（平台差异只进 `@When` 与 C 桥、
    依赖方向单向、新命令/插件三处联动）；
-3. **门禁全过再提交**（`AGENTS.md` §1）：`cjpm build` + `bash scripts/test.sh` +
-   `bash scripts/check-static.sh`；行为变更附可观测证据（日志行 / `system:version` 返回值）；
+3. **门禁全过再提交**（`AGENTS.md` §1）：`cjpm build` + `bash scripts/test.sh`（框架 357 项）+
+   （改 CLI 时）`cd cli && cjpm test`（26 项）+ `bash scripts/check-static.sh`（含 `scripts/check-docs.sh`）；
+   发版改动加 `bash scripts/check-version.sh`；行为变更附可观测证据（日志行 / `system:version` 返回值）；
+   改 README/使用文档/npm README/固定计数时按 `scripts/check-docs.sh` 同步口径（README 保持精简、环境准备链接使用文档）；
 4. 有 `atomgit_pr` 工具就直接 `create`（head=`<你的fork>:<分支>`, base=`main`）；
    没有工具就推 fork 后在网页开 PR，描述里带上证据与门禁结果。
 
 ### 4. 沉淀新坑（自进化的关键一步）
 
-踩到新坑并验证修法后，**两处都要回**：
+踩到新坑并验证修法后，优先回文档/skills（`AGENTS.md` 已精简为红线，不堆长历史）：
 
-- 本 skills 仓库的 `skills/cj-tauri-troubleshoot/SKILL.md` 速查表加一行（症状 → 原因与修法）；
-- 若是项目级契约（架构约束 / 编码规范），提 PR 改 `AGENTS.md` §4。
+- `skills/cj-tauri-troubleshoot/SKILL.md` 速查表加一行（症状 → 原因与修法）；同类细节补到 `docs/使用文档.md` /
+  `docs/鸿蒙ArkWeb接入踩坑.md` 对应章节；
+- 只有跨场景的架构/编码红线才提 PR 改 `AGENTS.md` §4，并同步对应 docs/skills。
 
 PR 描述里写清「哪轮实测踩的、证据是什么」，合并后项目与 skills 同步长进。
 
 ## 规则
 
-- **不提交**：`target/`、`*.dll`、`*.log`、`cjpm.lock`、`.atomcode/`（本地会话产物）、`dist-win/`；
+- **不提交**：`target/`、`dist-win/`、`**/dist-single/work/`、`**/dist-single/*.WebView2/`、`*.dll`（例外：`examples/*/vendor/cjh/bin/**` 随包 cjh 依赖 DLL，按 `scripts/check-static.sh` 白名单放行）、`*.log`、`cjpm.lock`、`.atomcode/`（本地会话产物）；`dist-single/` 已打好 exe 随仓库分发；
 - 文档与代码注释里引用托管地址一律用 **AtomGit**（atomgit.com）；
 - 凭据（token / 密码 / 动态码）不进 issue、不进 PR、不进提交；
 - 无法验证的平台（如手头没有的 Windows / 鸿蒙）如实标注「未验证」，禁止把未验证说成通过。

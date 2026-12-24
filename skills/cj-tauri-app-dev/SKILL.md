@@ -18,10 +18,11 @@ description: 用 cj-tauri（仓颉语言的 Tauri 框架）开发应用：起工
 
 ### 0. 环境先过关（没有环境，后面全是空谈）
 
-先跑 `cj-tauri-env` skill 的一键检测：`cjc` / `cjpm` / `CANGJIE_HOME` / `CANGJIE_STDX` /
-gcc（Linux）或 llvm-mingw（Windows）/ WebKitGTK / WebView2。缺哪样补哪样——
-安装指引、仓颉资料入口（官网 / 中心仓 / API / CangjieSkills 技能包）都在那个 skill 里。
-环境没齐就先装环境，**不要**在缺失的环境里试编译。
+先跑 `cj-tauri-env` skill 的检测或 `npx cj-tauri doctor --fix`：`cjc` / `cjpm` / `CANGJIE_HOME` / `CANGJIE_STDX` /
+gcc（Linux）或 llvm-mingw（Windows）/ WebKitGTK / WebView2（缺 `runtime/lib` 只记 warn）。缺哪样补哪样——
+完整环境准备、下载入口与鸿蒙 PC 额外清单（DevEco Studio 6.1、鸿蒙版 stdx+`CANGJIE_STDX_OHOS`、hdc、签名）
+见仓库[使用文档 §2 环境准备](https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md#2-环境准备)。
+环境没齐就先装环境，**不要**在缺失的环境里试编译；鸿蒙工程构建入口是 `targets/ohos/build-hap.sh --install`。
 
 ### 1. 起工程（v2.0 新形态：一份清单 + sync 派生）
 
@@ -35,9 +36,13 @@ cj-tauri create <名> --template app    # app=零 Node 内联页；也可 vue / 
 - **`cj-tauri.toml`** —— 工程清单（id / 前端入口 / 目标端），**单一真相**；
 - `src/` —— 业务仓颉代码（`build()` 装配就在 `src/main.cj`）；
 - `assets/` —— `assets/ui/` 前端页面与 `assets/capabilities/` 能力清单。
-- 清单可选字段（2026-12-18 起，issue #14）：`[app] icon = "assets/branding"`（目录放
-  `background.png` / `foreground.png` / `startIcon.png`，`sync ohos` 铺进两处 media、`check` 校验）；
-  `[ohos] permissions = [...]`（显式才生成 module.json5 requestPermissions，`[]` 省略字段、不写沿用默认）。
+- 清单字段（issue #14/#18/#19）：`[app] version = "1.0.1"` 默认派生 `versionCode=1000100`
+  （`major*1000000 + minor*10000 + patch*100`）；`[app] versionCode = 1000150`（别名 `version_code`，
+  1..2147483647）显式覆盖并校验越界/非整数，`sync`/`check` 共用同一结果，不会重置手工值或误判漂移。
+  `[app] icon = "assets/branding"`（目录放 `background.png` / `foreground.png` / `startIcon.png`，
+  `sync ohos` 铺进两处 media、`check` 校验）；`[ohos] permissions = [...]`（显式才生成 module.json5
+  requestPermissions，`[]` 省略字段、不写沿用默认）。`sync ohos` 保留已存在的
+  `targets/ohos/build-profile.json5`（本机签名 `signingConfigs` 不被模板 `[]` 覆盖，仅缺失时写默认）。
 
 各端骨架（`targets/desktop`、`targets/ohos`）**不入库、不手写**：`cj-tauri sync [desktop|ohos]`
 从清单派生，业务代码以 path 依赖进入骨架。改了清单/模板后重跑 `sync` 即可。
@@ -116,11 +121,11 @@ http（出网白名单）、ws（WebSocket）、mqtt、redis（协议纯仓颉�
 - JSON 统一用 `stdx.encoding.json`（标准库没有 `std.json`）；
 - 命名：函数 `camelCase` / 类型 `PascalCase` / 常量 `UPPER_SNAKE_CASE`；**注释用中文**；
 - 依赖方向单向：`app.cj → host.cj / ipc_hub.cj → capability.cj`，禁止反向与循环（跨层协作用回调注入）；
-- 平台差异只允许出现在 `@When` 条件编译与 C 桥（`native/bridge_*.c`）——上层禁止运行期平台分支；
+- 平台差异只允许出现在 `@When` 条件编译与 C 桥（`native/platforms/*/bridge_*.c`）——上层禁止运行期平台分支；
 - **写仓颉代码只用已验证的 API，不猜签名**：拿不准先 grep `examples/` 与 `src/` 的同形用法；
-- 写代码前先看同形样板：`examples/` 下 32 个可跑应用示例（hello / plugin-* / http-client / mqtt-client /
-  redis-client / music / serial-assistant / modbus-poll / markdown-notes / ai-chat / typing-english /
-  typing-poem / cjnote / leetcode-gui / cookie-export / sqlite-browser / multi-window / ipc-bench…），
-  业务向的照 `serial-assistant`、插件向的照 `plugin-fs`；要接鸿蒙再看 `examples/ohos/` 三个
-  （`ohos-music` / `ohos-movie` / `ohos-capabilities`）。写得最全的「桌面 + 鸿蒙双端」范本是
-  `examples/ohos/ohos-capabilities`（能力位探针 + 菜单 + 对话框 + 剪贴板降级都在里面）。
+- 写代码前先看同形样板：`examples/` 下 30+ 个可跑应用示例（hello / hello-world / plugin-* / http-client /
+  mqtt-client / redis-client / music / serial-assistant / modbus-poll / markdown-notes / ai-chat /
+  typing-english / typing-poem / cjnote / leetcode-gui / cookie-export / sqlite-browser / multi-window /
+  ipc-bench…；`typing-poem` / `typing-english` 已迁统一清单形态），业务向的照 `serial-assistant`、插件向的照
+  `plugin-fs`；要接鸿蒙再看 `examples/ohos/` 三个（`ohos-music` / `ohos-movie` / `ohos-capabilities`）。
+  写得最全的「桌面 + 鸿蒙双端」范本是 `examples/ohos/ohos-capabilities`（能力位探针 + 菜单 + 对话框 + 剪贴板降级都在里面）。

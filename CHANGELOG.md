@@ -9,6 +9,29 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [Unreleased]
+
+### Changed
+- **精简根 README（英文 `README.md` 400→172 行、中文 `README.zh-CN.md` 393→172 行）**：置顶「环境准备」
+  并链接仓库使用文档 §2（SDK 1.2.1+/stdx 1.2.1.1、各平台依赖与下载指引）；「快速开始」只保留
+  npx/npm 与源码构建两条真实上手路径；原十份免安装单文件 Windows exe 表移入「案例展示 / Showcase」，
+  明确标注为示例产物而非上手方式；补充基于 cj-tauri 的应用（形近字辨析、识字乐园、小学生英语打字练习、
+  小学生古诗词打字练习等）已成功上架华为应用市场。
+- **`doctor [--fix]` 引导与环境口径**：环境缺失 / `--fix` 时末尾给出仓库使用文档「2. 环境准备」链接
+  （含下载与安装指引）；缺 `runtime/lib/<平台>`（libcangjie 运行时库，如 `libcangjie*.dll`）从 FAIL
+  降为 WARN，避免把「该平台尚未就绪」误报成环境损坏。
+- **`AGENTS.md` 压缩为精简契约**：从 1256 行/约 144 KB 缩到 211 行/约 28.8 KB（约 -80%），保留
+  §0–§7 章节号、架构红线、扩展三联动、门禁、第三方登记、版本六处与发布工作流；详细踩坑改为指向
+  `skills/cj-tauri-troubleshoot/SKILL.md` 与 docs 按需加载（`scripts/check-docs.sh` 所需字符串保留）。
+- **`docs/使用文档.md` 环境准备按场景重构**：§2.0.A 桌面（Windows/Linux）与 §2.0.B 鸿蒙 PC 额外清单
+  （DevEco Studio 6.1 + 仓颉插件/HarmonyOS SDK、`CANGJIE_STDX_OHOS` 与鸿蒙版 stdx 1.2.1.1、真机/hdc、
+  签名、`deviceTypes: 2in1` + `checkDeviceTypes=false`、`targets/ohos/build-hap.sh`）；并说明
+  `doctor` 不覆盖鸿蒙专项。
+- **skills 同步当前口径**：`cj-tauri-env` 补鸿蒙环境/doctor --fix/SDK 1.2.1++stdx 1.2.1.1；`app-dev` 补
+  `versionCode` 派生与显式覆盖、`sync ohos` 保留 `build-profile.json5`、示例迁移；`verify` 补
+  357/26 单测与静态门禁、Windows 冒烟与鸿蒙真机回归；`troubleshoot` 修正 `CANGJIE_STDX` 层、旧版
+  宿主/同步/符号工具/`logd` 描述；`contribute` 与 `skills/README.md` 同步沉淀与文档门禁口径。
+
 ## [2.4.10] - 2026-12-21
 
 ### Added

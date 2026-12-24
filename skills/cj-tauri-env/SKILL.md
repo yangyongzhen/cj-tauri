@@ -1,6 +1,6 @@
 ---
 name: cj-tauri-env
-description: cj-tauri 开发环境检测与安装指引：仓颉 SDK / stdx / Linux gcc+WebKitGTK / Windows llvm-mingw / WebView2，附仓颉语言资料入口与 CangjieSkills 技能包安装。当环境缺失（cjc、cjpm、gcc、clang 找不到）、要装或升级仓颉工具链、新机器初始化、或问"环境怎么搭"时使用。
+description: cj-tauri 开发环境检测与安装指引：仓颉 SDK 1.2.1+ / stdx 1.2.1.1 / Linux gcc+WebKitGTK / Windows llvm-mingw+WebView2；开发鸿蒙 PC 应用另需 DevEco Studio 6.1（仓颉插件+SDK）、hdc、签名与鸿蒙版 stdx（CANGJIE_STDX_OHOS）。当环境缺失（cjc、cjpm、gcc、clang 找不到）、要装或升级仓颉工具链、新机器初始化、或问"环境怎么搭"时使用。
 ---
 
 ## 何时使用
@@ -30,21 +30,22 @@ pkg-config --modversion gtk+-3.0 2>/dev/null || echo "缺 libgtk-3-dev"
 Windows（cmd / PowerShell）：
 
 ```bat
-cjc -v          REM 仓颉 SDK
+cjc -v          REM 仓颉 SDK 1.2.1+
 cjpm -v         REM SDK tools/bin
 gcc --version   REM llvm-mingw 的 bin 已进 PATH 就有输出
 clang --version
-cli\cj-tauri.bat info   REM 框架自带一键自检：框架/项目/stdx/SDK/cjpm/桥 是否都解析得到
+cli\cj-tauri.bat doctor --fix   REM 逐项自检 + 汇总修复命令 + 使用文档环境准备链接
 ```
 
-**判据**：`cj-tauri info` 全解析 +（Linux）`pkg-config webkit2gtk-4.1` 有版本号 = 环境齐了。
-
-装了 CLI 的话直接 `cj-tauri doctor`（同一套判据，逐行给 `ok` / `warn` / `FAIL` + 「缺了就怎么办」，
-有 FAIL 时退出码 1）——不必人眼比对上表；上面的裸命令是**没有 CLI** 时的替代（`npx cj-tauri doctor` 亦可）。
+**判据**：`cj-tauri doctor --fix` 无 FAIL（只缺 `runtime/lib/<平台>` 的 libcangjie 运行时库记 warn）
+即桌面环境齐了；`cj-tauri info` 可查看框架/项目/SDK/stdx/桥解析结果。
+完整环境清单（2.0.A 桌面 / 2.0.B 鸿蒙 PC 额外准备）、下载入口与各平台依赖见仓库
+[使用文档 §2 环境准备](https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md#2-环境准备)；
+缺环境或 `--fix` 时 `doctor` 末尾也会输出该链接。上面的裸命令是**没有 CLI** 时的替代（`npx cj-tauri doctor --fix` 亦可）。
 
 ### 2. 缺什么装什么
 
-**仓颉 SDK（含 cjc / cjpm，验证版本 1.2.0）**
+**仓颉 SDK（含 cjc / cjpm，要求 1.2.1 及以上；1.2.0 打包的 exe 到其他系统会崩溃，已不再支持）**
 
 - 官网与下载：https://cangjie-lang.cn/ ；环境搭建教程：https://cangjie-lang.cn/安装仓颉工具链.html
 - **不用登录**：下载页匿名可开（`https://cangjie-lang.cn/download/<版本>`，如 `/download/1.2.1`），
@@ -57,13 +58,13 @@ cli\cj-tauri.bat info   REM 框架自带一键自检：框架/项目/stdx/SDK/cj
 - 装完把 `bin`、`tools/bin` 加进 PATH，并把 `runtime/lib/<平台>` 设进 **`LD_LIBRARY_PATH`**
   （Linux 运行时 .so 不查 PATH：只设 PATH 的表现是退出码 127 且无输出）。
 
-**stdx（扩展标准库；本仓 cjpm.toml 依赖它，验证版本 1.2.0.1）**
+**stdx（扩展标准库；本仓 cjpm.toml 依赖它，验证版本 1.2.1.1，与 SDK 1.2.1 配套）**
 
 - 中心仓：https://pkg.cangjie-lang.cn/index ；API 查询：https://cangjie-lang.cn/api.html
 - `CANGJIE_STDX` 指哪一层**按链接形态选**（都不是包根）：
-  - **静态产物（cjpm 常规 build 的默认形态）指 `<stdx包>/<三元组>/static/stdx`**——Windows 编
-    本机可执行文件时 cjpm 的 `bin-dependencies` 吃 `.a` 静态库（2026-11-13 实测）；
-  - **要走 stdx 动态链接（`--dynamic-std`）才指 `dynamic\stdx`**。
+  - **常规静态产物（cjpm 默认 build）指 `<stdx包>/<三元组>/static/stdx`**——Windows 编本机可执行文件时
+    cjpm 的 `bin-dependencies` 吃 `.a` 静态库（2026-11-13 实测）；
+  - **要走 stdx 动态链接（`--dynamic-std`）才指 `dynamic/stdx`**；不确定时按使用文档 §2.2 核对，脚本里先 `export` 再构建。
   指错层或指到包根的表现很隐蔽：`create` 成功、要到 `cjpm build` 链接期才报
   `imports package 'stdx.encoding.json' ... not added as a dependency`（与「变量为空」同一报错）。
 - **机器上同时有 ohos stdx 包别把它当宿主 stdx**：给鸿蒙交叉编译装的
@@ -76,8 +77,8 @@ cli\cj-tauri.bat info   REM 框架自带一键自检：框架/项目/stdx/SDK/cj
   zip 里**没有顶层目录**（`windows_x86_64_cjnative/` 直接落在解压点），自行归位到
   `cangjie-stdx-<平台>-<版本>/` 再指 `CANGJIE_STDX`；交叉打 Windows 包还要 windows 版的 **static** 包
   （见 `cj-tauri-verify` 的 winbuild 一节）。
-- **stdx 版本必须与 cjc 配套**：cjc 1.2.0 配 stdx 1.0.5.1 是跨版本混配，编译链接全过、真机启动即崩
-  （GUI 子系统双击时 stderr 无效 ⇒ 表象是「双击没反应」，一行凭证都没有）。
+- **stdx 版本必须与 cjc 配套**：验证组合是 **SDK 1.2.1 ↔ stdx 1.2.1.1**；跨代混配能编译链接、真机启动即崩
+  （GUI 子系统双击时 stderr 无效 ⇒ 表象是「双击没反应」，一行凭证都没有）。SDK 1.2.0 打包的 exe 到其他系统会崩，不再使用。
 
 **Linux：C 桥构建链 + WebKitGTK**
 
@@ -104,6 +105,15 @@ mingw-w64 运行时）：免安装、一套目录就够，且本项目 `native\b
 
 另需 **WebView2 Runtime**（Win11 自带；仅运行需要）与 **WebView2 SDK**（仅编译桥时，
 `native\build_win.bat` 管理；**SDK 版本不得高于本机 Runtime**，否则加载失败）。
+
+**鸿蒙 PC（仅开发鸿蒙应用时额外准备；`doctor` 不检查这一组）**
+
+- **DevEco Studio 6.1**（华为开发者官网下载安装）+ **仓颉插件** + HarmonyOS SDK：提供 hvigor / 所需 Node / `hdc` 与真机调试；非标准安装位置可设 `DEVECO_WIN` / `DEVECO_SDK_HOME`。验证：DevEco 内可 Build，终端 `hdc -v` 有输出。
+- **鸿蒙版 stdx 1.2.1.1**（与桌面 stdx 分开，同一 stdx release 的鸿蒙/arm64 产物）：解压根下取 `<...>/linux_ohos_aarch64_cjnative/dynamic/stdx`，设环境变量 `CANGJIE_STDX_OHOS`（bash `export` / cmd `set` / PowerShell `$env:CANGJIE_STDX_OHOS="..."`）；验证：`ls "$CANGJIE_STDX_OHOS" | grep stdx.encoding.json`。
+- **真机（鸿蒙 PC / 2in1）+ hdc**：设备开启开发者模式与 USB 调试，数据线连接；`hdc list targets` 能列出设备、`hdc shell` 可进。
+- **签名**：未签名 hap 装不上；在 DevEco `File > Project Structure > Signing Configs` 配自动签名（华为账号）或自有 p12/profile p7b，材料写入 `targets/ohos/build-profile.json5` 的 `signingConfigs`。`sync ohos` 从 2.4.10 起保留已存在的 `build-profile.json5`（仅缺失写模板默认）。
+- **工程约束与入口**：`entry/src/main/module.json5` 的 `deviceTypes` 含 `2in1`，`entry/build-profile.json5` 的 `cangjieOptions.checkDeviceTypes=false`（`create --template ohos` 已生成）；顺序：`npx cj-tauri create myohos --template ohos ...` → `npx cj-tauri sync ohos` → `cd targets/ohos && bash build-hap.sh --install`（工程根没有 `build-hap.sh`）。
+- 完整清单/验证命令见[使用文档 §2 环境准备](https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md#2-环境准备) 的 2.0.B；鸿蒙真机回归按 `docs/ohos-device-regression.md`。
 
 **仓颉语言技能包（给 AI 助手装，可选但推荐）**
 
@@ -133,8 +143,9 @@ atomcode plugin install <plugin名>@<marketplace名>   # 名字看该仓 README
 
 ## 规则
 
-- 环境问题不要猜：先跑 §1 检测，按输出对号入座，缺哪样补哪样；
-- 版本：SDK 1.2.0 + stdx 1.2.0.1 为验证组合（`cjpm.toml` 的 `cjc-version` 写最低要求 1.0.5，高版本兼容）；
+- 环境问题不要猜：先跑 §1 检测（有 CLI 用 `cj-tauri doctor --fix`），按输出对号入座，缺哪样补哪样；
+- 版本：**Cangjie SDK 1.2.1 及以上 ↔ stdx 1.2.1.1** 为验证配套（1.2.0 打包的 exe 到其他系统会崩；`cjpm.toml` 的 `cjc-version` 写最低要求 1.0.5，高版本兼容）；
 - Windows 工具链一律装**无空格路径**；WebView2 SDK 不得高于本机 Runtime；
-- 装完用 `cj-tauri doctor`（或 `cj-tauri info`）复检（全解析才算数），不要只看单条命令有输出；
+- 装完用 `cj-tauri doctor --fix`（或 `cj-tauri info`）复检（`doctor` 无 FAIL 才算桌面环境齐；只缺 `runtime/lib` 为 warn，不误报环境损坏）；缺环境/告警时按末尾给出的使用文档链接查下载与步骤；
+- 鸿蒙应用另按上方「鸿蒙 PC」清单逐项验证（DevEco 6.1 + 仓颉插件、`CANGJIE_STDX_OHOS`、`hdc list targets`、签名、`targets/ohos/build-hap.sh`），`doctor` 不覆盖这些项；
 - 检测输出与安装结果都贴给用户看，装了什么、还缺什么，一目了然。

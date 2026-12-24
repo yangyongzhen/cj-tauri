@@ -8,7 +8,7 @@
 
 | skill | 干什么 | 什么时候会被触发 |
 |---|---|---|
-| `cj-tauri-env` | **环境检测与安装指引**：一键检测 cjc/cjpm/stdx/gcc/llvm-mingw/WebKitGTK/WebView2，缺哪样补哪样；附仓颉资料入口与 CangjieSkills 技能包安装 | 「检测环境」「这台机器能不能跑」「cjc/gcc 找不到」「环境怎么搭」 |
+| `cj-tauri-env` | **环境检测与安装指引**：桌面（cjc/cjpm/stdx 1.2.1.1/gcc/llvm-mingw/WebKitGTK/WebView2）与鸿蒙 PC 额外清单（DevEco Studio 6.1+仓颉插件、鸿蒙版 stdx+`CANGJIE_STDX_OHOS`、hdc/签名），缺哪样补哪样；附仓颉资料入口与 CangjieSkills 技能包安装 | 「检测环境」「这台机器能不能跑」「cjc/gcc 找不到」「环境怎么搭」「鸿蒙应用要装什么」 |
 | `cj-tauri-app-dev` | 起工程、加命令/插件（三处联动）、写前端、过门禁 | 「用 cj-tauri 起个应用」「加个命令/插件」「前端调用不通」 |
 | `cj-tauri-verify` | 构建 → 实机跑 → 桥 stderr 取证 → Xvfb/pty → 断言截图 | 「跑一下」「验证」「自动化验收」「截图」 |
 | `cj-tauri-troubleshoot` | 编译报错 / 页面异常 / 多窗口回调的**实测坑速查表** | 仓颉编译错、应用行为怪、写代码前预防 |
@@ -64,7 +64,8 @@ skill 的格式（目录 + `SKILL.md`）是通用的，本仓同时兼容多个�
 
 1. **提 issue**：https://atomgit.com/qq8864/cj-tauri/issues （复现步骤 / 期望与实际 / 证据）；
 2. **提 PR**：修 bug、加能力、补文档都欢迎（门禁见仓内 `AGENTS.md` §1）；
-3. **沉淀新坑**：验证过的修法回 `skills/cj-tauri-troubleshoot/SKILL.md` 速查表与 `AGENTS.md` §4——
+3. **沉淀新坑**：验证过的修法回 `skills/cj-tauri-troubleshoot/SKILL.md` 速查表与对应 docs；
+   只有跨场景红线才同步 `AGENTS.md` §4（该文件已精简，详细踩坑按需从 skills/docs 加载）——
    合并后，所有用户（以及所有 AI 助手）下次就自动避开这个坑。
 
 仓库采用 MIT 协议；欢迎star、fork、共建。

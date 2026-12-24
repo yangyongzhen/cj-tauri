@@ -65,4 +65,14 @@ func doctorFixHintsMentionExactEnvCommands(): Unit {
     @Expect(linuxDepsInstallHint().contains("libwebkit2gtk-4.1-dev"))
     @Expect(sdkDownloadHint().contains("1.2.1") || sdkDownloadHint().contains("cangjie-lang.cn"))
     @Expect(stdxDownloadHint().contains("1.2.1.1"))
+    // 环境缺失 / --fix 时给仓库使用文档环境准备链接（下载与安装指引）
+    @Expect(envSetupDocLink().contains("docs/使用文档.md"))
+    @Expect(envSetupDocLink().contains("环境准备"))
+    // 缺 libcangjie 运行时库只算 warn，不能误报成环境损坏
+    var runtimeIsWarn = false
+    match (missingRuntimeCheckLevel()) {
+        case Warn => runtimeIsWarn = true
+        case _ => ()
+    }
+    @Expect(runtimeIsWarn)
 }

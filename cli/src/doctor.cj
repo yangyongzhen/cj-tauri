@@ -173,8 +173,10 @@ func cmdDoctor(fixMode: Bool): Int64 {
                         }
                     }
                 case None =>
-                            doctorLine(rep, CheckLevel.Fail, "仓颉运行时", "在 SDK 下未找到 runtime/lib/<平台>",
-                        "检查 SDK 是否解压完整（runtime/lib/linux_x86_64_cjnative 等）")
+                    doctorLine(rep, missingRuntimeCheckLevel(), "仓颉运行时",
+                        "在 SDK 下未找到 runtime/lib/<平台>（libcangjie 运行时库/libcangjie*.dll 缺失）",
+                        "检查 SDK 是否解压完整（runtime/lib/linux_x86_64_cjnative 等）；仅缺运行时库按 warn 提示，" +
+                        "不阻塞其它自检；环境准备与下载指南：${envSetupDocLink()}")
             }
         case None => ()
     }
@@ -304,6 +306,12 @@ func cmdDoctor(fixMode: Bool): Int64 {
                 println("  ${cmd}")
             }
         }
+    }
+
+    // ---- 环境准备与下载指南（缺环境 / --fix 时给出使用文档链接） ----
+    if (fixMode || rep.failCount > 0 || rep.warnCount > 0) {
+        println("")
+        println("环境准备与下载指南（仓库使用文档）：${envSetupDocLink()}")
     }
 
     // ---- 汇总 ----

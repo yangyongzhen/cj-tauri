@@ -302,3 +302,13 @@ func sdkDownloadHint(): String {
 func stdxDownloadHint(): String {
     return "https://atomgit.com/Cangjie/cangjie_stdx/releases（选与 SDK 配套的 stdx 1.2.1.1 包）"
 }
+
+/** 仓库使用文档的环境准备入口：doctor 缺少环境 / --fix 时给出的下载与安装指引 */
+func envSetupDocLink(): String {
+    return "https://atomgit.com/qq8864/cj-tauri/blob/main/docs/使用文档.md#2-环境准备"
+}
+
+/** 缺 runtime/lib/<平台>（libcangjie 运行时库，如 libcangjie*.dll）只记 warn：不把尚未就绪误报成环境损坏 */
+func missingRuntimeCheckLevel(): CheckLevel {
+    return CheckLevel.Warn
+}

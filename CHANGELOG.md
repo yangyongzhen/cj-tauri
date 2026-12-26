@@ -9,6 +9,25 @@
 - 发版时更新的文件清单与校验方式见 `AGENTS.md` 的「版本与发版」一节；
   一致性用 `scripts/check-version.sh` 自检。
 
+## [Unreleased]
+
+### Added
+- **示例 `examples/ohos/ohos-capabilities` 新增应用侧电量插件 `battery`**（`src/battery_plugin.cj`）：
+  按 `docs/实战-自定义插件读取设备电量.md` 落地——`@When[env == "ohos"]` FFI 直连
+  `libohbattery_info.so`（`OH_BatteryInfo_GetCapacity` / `OH_BatteryInfo_GetPluggedType`），
+  清单 `[links] ohos = "-lohbattery_info"` 追加最终链接，能力清单 `assets/capabilities/battery.json`
+  放行 `battery:level` / `battery:plugged`；桌面分支抛 `CommandException` 如实拒绝。探针页新增
+  「设备电量」卡片（百分比 + 插电状态 + 刷新），首次读取写 hilog 断言 `PASS battery level=NN` /
+  `PASS battery plugged=N`；真机取证（MateBook Pro / API 26）`level=89` / `plugged=1`（AC 电源），
+  截图与 hilog 原文落 `examples/ohos/ohos-capabilities/docs/`。`scripts/e2e/test-ohos-capabilities.sh`
+  增加两条电量断言；示例 `cjpm.toml` 的框架依赖改为相对路径 `../../..`，`[links] ohos` 同时并入
+  sqlite 随包库链接选项（`-L./libs/arm64-v8a -lsqlite3`）。
+- **插件开发文档按真机实测重写**：`docs/实战-自定义插件读取设备电量.md` 补全插件体系速览
+  （`Plugin`/`CommandHandler` 契约、三处联动）、完整代码（`foreign func` 调用须 `unsafe { }`、
+  handler 的 `cmd` 是全名 `battery:level`）、`[links]` 链接、构建/签名/装机/三条真机判据与证据、
+  进阶能力（jsShim / events / permissions / scope / describe / 独立插件包）与实测坑清单；
+  `docs/扩展系统插件指南.md` 修正 handler 命令名口径；中英 README 文档索引补入口。
+
 ## [2.4.11] - 2026-12-24
 
 ### Changed

@@ -1,0 +1,6 @@
+{
+  "identifier": "battery",
+  "description": "读取设备电量（应用侧自定义插件 battery，FFI 直连 libohbattery_info.so）",
+  "windows": ["main"],
+  "commands": ["battery:level", "battery:plugged"]
+}

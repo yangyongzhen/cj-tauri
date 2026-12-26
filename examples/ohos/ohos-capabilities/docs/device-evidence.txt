@@ -29,3 +29,8 @@
   code:9568289 error: install failed due to grant request permissions failed.
   PermissionName: ohos.permission.READ_PASTEBOARD
 - 该权限在设备上的定义：grantMode=USER_GRANT, availableLevel=SYSTEM_BASIC（atm dump -d -p 可查）
+
+--- 2026-12-26 电量插件取证轮（battery:level / battery:plugged，2 PASS）---
+12-26 16:22:02.591 41812 41829 I A00001/com.yang.testcj/CjProbe: PASS battery level=89
+12-26 16:22:02.592 41812 41829 I A00001/com.yang.testcj/CjProbe: PASS battery plugged=1
+（页面截图见 docs/evidence-battery.jpeg：电量卡片 89% / AC 电源；plugged=1 即 PLUGGED_TYPE_AC）

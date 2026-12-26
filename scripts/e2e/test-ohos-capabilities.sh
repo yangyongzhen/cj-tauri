@@ -159,6 +159,8 @@ e2e_assert "sqlite 回读对账"      "PASS sqlite query round-trip"
 e2e_assert "sqlite 越界拒绝"      "PASS sqlite outside-scope rejected"
 e2e_assert "store 读写链"         "PASS store get round-trip"
 e2e_assert "store 跨重启持久化"   "PASS store persist survived-restart"
+e2e_assert "电量读取"             "PASS battery level="
+e2e_assert "插电状态读取"         "PASS battery plugged="
 
 # 负向检查：探针任何一条 FAIL 都不能进证据（e2e_assert 只判 needle 存在，负向在这里收口）
 fails="$(grep -a -c 'CjProbe: FAIL' "$E2E_LOG" || true)"

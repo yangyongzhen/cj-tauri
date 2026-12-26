@@ -20,3 +20,10 @@
 
 [capabilities]
   dir = "assets/capabilities"
+
+[links]
+  # 电量插件 FFI 直连系统 libohbattery_info.so（ohbattery_info.h，@since 13）：
+  # 符号要进最终链接（targets/ohos/entry 的模块 .so），漏了编译过、启动崩
+  # sqlite 插件随包分发 amalgamation 编的 libsqlite3.so（放 entry/libs/arm64-v8a/）：
+  # 设备与 NDK 都没有 sqlite 库，缺 -L/-lsqlite3 时模块加载期 U sqlite3_* 解析失败
+  ohos = "-lohbattery_info -L./libs/arm64-v8a -lsqlite3"

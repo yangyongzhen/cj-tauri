@@ -138,7 +138,7 @@ Every row maps to a test case under `src/tests/` — rerun with `bash scripts/te
 
 | Area | Docs |
 |---|---|
-| Getting started | [使用文档](docs/使用文档.md) · [前端入门教程](docs/前端入门教程.md) · [hello-world 入门教程](docs/hello-world-入门教程.md) · [插件体系教程](docs/插件体系教程.md) |
+| Getting started | [使用文档](docs/使用文档.md) · [前端入门教程](docs/前端入门教程.md) · [hello-world 入门教程](docs/hello-world-入门教程.md) · [插件体系教程](docs/插件体系教程.md) · [插件开发实战：电量插件](docs/实战-自定义插件读取设备电量.md) |
 | Design & security | [安全模型](docs/安全模型.md) · [与 Tauri 的差异](docs/与Tauri的差异.md) · [平台能力矩阵](docs/平台能力矩阵.md) · [需求追踪](docs/需求追踪.md) · [IPC 通信机制](docs/IPC-通信机制.md) |
 | Packaging & internals | [分发形态实测](docs/分发形态实测.md) · [源码结构](docs/源码结构.md) · [设计决策记录](docs/设计决策记录.md) |
 | Project | [CHANGELOG](CHANGELOG.md) · [AGENTS](AGENTS.md) · [CONTRIBUTING](CONTRIBUTING.md) · [README.OpenSource](README.OpenSource) · [skills](skills/README.md) |

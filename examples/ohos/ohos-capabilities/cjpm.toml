@@ -14,8 +14,8 @@
   package-configuration = {}
 
 [dependencies]
-  # cj-tauri 框架本体（由 cj-tauri create 写入的本机路径；换机器重跑 create 或手改）
-  cjTauri = { path = "E:\\test\\harmonyos\\test\\cj-tauri" }
+  # cj-tauri 框架本体（相对路径指到仓库根：本示例在 examples/ohos/ohos-capabilities 下）
+  cjTauri = { path = "../../.." }
 
 [target.x86_64-unknown-linux-gnu.bin-dependencies]
     path-option = ["${CANGJIE_STDX}"]

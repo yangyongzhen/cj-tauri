@@ -258,6 +258,9 @@ public func build(): AppSpec {
         .plugin(SqlitePlugin())
         // store 插件：真机核验持久化 KV——落盘 <cwd>/store.json（鸿蒙 cwd = el2 files 目录，可写）
         .plugin(StorePlugin())
+        // battery 插件：应用侧自定义插件（battery_plugin.cj），FFI 直连 libohbattery_info.so；
+        // 命令 battery:level / battery:plugged 由 assets/capabilities/battery.json 放行
+        .plugin(BatteryPlugin())
         .wire({ app =>
             // 第二扇窗（多窗口组合验证）：label 必须与骨架 index.cj 里 SECOND_WINDOW_LABEL 一致
             // ——框架按 label 查宿主、按 label 落页面（cj-tauri-second.html），两处不一致就白屏。

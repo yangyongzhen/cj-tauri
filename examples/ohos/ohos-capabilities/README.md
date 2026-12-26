@@ -41,6 +41,39 @@ CjProbe: SKIP clipboard read denied-by-platform (needs READ_PASTEBOARD; write ve
 CjProbe: PASS cap menu expect=true actual=true
 ```
 
+## 设备电量（应用侧自定义插件 `battery`）
+
+电量不是框架内置插件，而是应用侧自定义插件（`src/battery_plugin.cj`，`package ohosCapabilities`），
+写法与判据见 `docs/实战-自定义插件读取设备电量.md`：
+
+- 仓颉 SDK 6.1 没有 battery 绑定，FFI 直连 `BasicServicesKit` 的 `libohbattery_info.so`
+  （`ohbattery_info.h`，`@since 13`：`OH_BatteryInfo_GetCapacity` 返回 0..100、
+  `OH_BatteryInfo_GetPluggedType` 返回 0 未插电 / 1 AC / 2 USB / 3 无线 / 4 未知）；
+- 每个 `foreign func` 带 `@When[env == "ohos"]`；桌面分支抛 `CommandException` 如实拒绝，不回 0；
+- `cj-tauri.toml` 的 `[links] ohos = "-lohbattery_info"` 把库追加进 `targets/ohos/entry` 的最终链接
+  （漏了编译过、启动崩）；
+- 能力清单 `assets/capabilities/battery.json` 放行 `battery:level` / `battery:plugged`。
+
+探针页在「设备电量」卡片里显示百分比与插电状态（5 秒自动刷新 + 手动刷新按钮），首次读到即写
+hilog 断言 `PASS battery level=NN` / `PASS battery plugged=N`（tag `CjProbe`）。
+
+2026-12-26 真机取证（HUAWEI MateBook Pro，API 26）：
+
+```
+CjProbe: PASS battery level=89
+CjProbe: PASS battery plugged=1
+```
+
+页面截图见 `docs/evidence-battery.jpeg`（电量卡片显示 89% / AC 电源；`plugged=1` 对应
+`ohbattery_info.h` 的 `PLUGGED_TYPE_AC`），hilog 原文追加在 `docs/device-evidence.txt`。
+三条判据的实测结果：`targets/ohos/entry/cjpm.toml` 的 `link-option` 含 `-lohbattery_info`；
+模块 `.so` 的 `DT_NEEDED` 出现 `libohbattery_info.so`；页面数值来自设备系统 API。
+
+> 顺带修的两处坑（写插件时会撞到）：① 仓颉编译器要求 `foreign func` 调用包在 `unsafe { }` 里；
+> ② `CommandHandler.handle` 收到的 `cmd` 是**全名**（`battery:level`），不是 `commands()` 里的短名。
+> 另外示例里 sqlite 插件依赖随包 `libsqlite3.so`（放 `targets/ohos/entry/libs/arm64-v8a/`），
+> 链接选项已并入清单 `[links] ohos`（`-L./libs/arm64-v8a -lsqlite3`）。
+
 ## 为什么断言要经命令写日志
 
 鸿蒙设备上框架的 `eprintln` **不进 hilog**（AGENTS §4），页面 `console.log` 也只有调试器看得见。
@@ -96,8 +129,10 @@ Signing Configs → 勾 *Automatically generate signature*（需登录华为账�
 ```
 cj-tauri.toml                 清单：id / 目标端（ohos bundleName = id）/ 窗口配置
 src/main.cj                   业务包：greet / timer / probeLog / 菜单模型
-assets/ui/index.html          探针页：能力位表格 + 断言 + 菜单事件回执
+src/battery_plugin.cj         电量插件：FFI 直连 libohbattery_info.so（battery:level / battery:plugged）
+assets/ui/index.html          探针页：能力位表格 + 断言 + 菜单事件回执 + 设备电量卡片
 assets/capabilities/default.json  能力清单：放行 probeLog / system:* 与 menu:setChecked
+assets/capabilities/battery.json  能力清单：放行 battery:level / battery:plugged
 tools/apply-signing.sh        调试签名注入（targets/ 生成后跑）
 docs/device-evidence.txt      一轮真机的 hilog 原文
 docs/evidence-menu-popup.jpeg 菜单弹窗与断言的全屏截图（裁到应用窗口）
